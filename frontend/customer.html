@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Water Station · My orders</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>💧 Water Station</h1>
+    <div><span id="who" class="who"></span><button id="logout" class="secondary small">Log out</button></div>
+  </header>
+
+  <main>
+    <h2>Order water</h2>
+    <form id="order-form" class="card">
+      <div class="form-grid">
+        <div>
+          <label for="quantity">20-liter refills</label>
+          <input id="quantity" type="number" min="1" max="50" value="1" required>
+        </div>
+        <div>
+          <label for="delivery-date">Delivery date</label>
+          <input id="delivery-date" type="date" required>
+        </div>
+        <div class="full">
+          <label for="time-slot">Preferred time</label>
+          <select id="time-slot" required></select>
+        </div>
+        <div class="full">
+          <label for="address">Delivery address</label>
+          <textarea id="address" rows="2" required minlength="5"
+                    placeholder="House no., street, barangay, city"></textarea>
+        </div>
+        <div class="full">
+          <label for="notes">Notes for the driver (optional)</label>
+          <input id="notes" maxlength="500" placeholder="e.g. blue gate, call when outside">
+        </div>
+      </div>
+      <div class="actions">
+        <button type="submit">Place order</button>
+        <span class="muted">Estimated total: <strong id="estimate">—</strong> · pay on delivery</span>
+      </div>
+      <div id="order-message" class="message"></div>
+    </form>
+
+    <div class="row">
+      <h2>My orders</h2>
+      <span class="spacer"></span>
+      <button id="refresh" class="secondary small">Refresh</button>
+    </div>
+    <div id="list-message" class="message"></div>
+    <div id="orders"></div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/customer.js"></script>
+</body>
+</html>

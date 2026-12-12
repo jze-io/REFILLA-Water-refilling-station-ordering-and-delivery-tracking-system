@@ -1,0 +1,3 @@
+# Store text files with Linux line endings (LF) so they work inside the
+# Linux Docker containers even when edited on Windows.
+* text=auto eol=lf

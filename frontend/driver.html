@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Water Station · Deliveries</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>💧 Deliveries</h1>
+    <div><span id="who" class="who"></span><button id="logout" class="secondary small">Log out</button></div>
+  </header>
+
+  <main>
+    <div class="row">
+      <h2 id="heading">Today's deliveries</h2>
+      <span class="spacer"></span>
+      <button id="refresh" class="secondary small">Refresh</button>
+    </div>
+    <p id="summary" class="muted"></p>
+    <div id="message" class="message"></div>
+    <div id="deliveries"></div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/driver.js"></script>
+</body>
+</html>

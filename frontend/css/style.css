@@ -1,0 +1,170 @@
+/*
+ * Shared styles for every page. Colors and spacing live in the variables
+ * below, so changing the look means editing one place.
+ */
+:root {
+  --blue-900: #0b3b5c;
+  --blue-700: #0f5f93;
+  --blue-500: #1b84c6;
+  --blue-100: #e3f1fb;
+  --ink: #1d2733;
+  --muted: #5d6b7a;
+  --line: #d9e2ea;
+  --bg: #f4f8fb;
+  --card: #ffffff;
+  --green: #1f8a4c;
+  --amber: #b26a00;
+  --red: #c0392b;
+  --radius: 10px;
+  --shadow: 0 1px 3px rgba(11, 59, 92, 0.12);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  line-height: 1.45;
+}
+
+/* ---------- Layout ---------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--blue-900);
+  color: #fff;
+}
+.topbar h1 { margin: 0; font-size: 1.1rem; }
+.topbar .who { font-size: 0.9rem; opacity: 0.9; }
+.topbar button { margin-left: 0.75rem; }
+
+main { max-width: 960px; margin: 0 auto; padding: 1.25rem; }
+main.narrow { max-width: 420px; }
+
+h2 { font-size: 1.15rem; margin: 1.5rem 0 0.75rem; }
+.muted { color: var(--muted); }
+.row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
+.spacer { flex: 1; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1rem 1.1rem;
+  margin-bottom: 0.9rem;
+}
+
+/* ---------- Forms ---------- */
+label { display: block; font-weight: 600; font-size: 0.9rem; margin: 0.75rem 0 0.25rem; }
+input, select, textarea {
+  width: 100%;
+  font: inherit;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+input:focus, select:focus, textarea:focus, button:focus-visible {
+  outline: 2px solid var(--blue-500);
+  outline-offset: 1px;
+}
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.form-grid .full { grid-column: 1 / -1; }
+
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.55rem 1rem;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  background: var(--blue-700);
+  color: #fff;
+}
+button:hover { background: var(--blue-500); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+button.secondary { background: #fff; color: var(--blue-700); border: 1px solid var(--blue-700); }
+button.secondary:hover { background: var(--blue-100); }
+button.danger { background: var(--red); }
+button.success { background: var(--green); }
+button.small { padding: 0.35rem 0.7rem; font-size: 0.85rem; }
+
+/* ---------- Messages ---------- */
+.message { padding: 0.6rem 0.8rem; border-radius: 8px; margin: 0.75rem 0; font-size: 0.92rem; }
+.message:empty { display: none; }
+.message.error { background: #fdecea; color: var(--red); }
+.message.ok { background: #e7f6ee; color: var(--green); }
+
+/* ---------- Tabs (login page) ---------- */
+.tabs { display: flex; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.tabs button {
+  flex: 1;
+  background: none;
+  color: var(--muted);
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+}
+.tabs button[aria-selected="true"] { color: var(--blue-700); border-bottom-color: var(--blue-700); }
+
+/* ---------- Status badges ---------- */
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge.placed { background: #eef1f4; color: var(--muted); }
+.badge.confirmed { background: var(--blue-100); color: var(--blue-700); }
+.badge.out_for_delivery { background: #fff3dc; color: var(--amber); }
+.badge.delivered { background: #e7f6ee; color: var(--green); }
+.badge.cancelled { background: #fdecea; color: var(--red); }
+
+/* Progress steps shown on the customer's order cards. */
+.steps { display: flex; gap: 4px; margin: 0.6rem 0 0.3rem; }
+.steps span { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+.steps span.done { background: var(--blue-500); }
+.steps.cancelled span { background: #f3c4bf; }
+
+/* ---------- Order cards ---------- */
+.order-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.order-head strong { font-size: 1.02rem; }
+.details { margin: 0.4rem 0 0; font-size: 0.93rem; }
+.details div { margin: 0.15rem 0; }
+.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-top: 0.75rem; }
+.actions input { width: 5.5rem; }
+
+.slot-heading {
+  margin: 1.4rem 0 0.5rem;
+  font-size: 0.95rem;
+  color: var(--blue-900);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- Admin ---------- */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.8rem; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem; }
+.stat .label { font-size: 0.82rem; color: var(--muted); }
+.stat .value { font-size: 1.6rem; font-weight: 700; color: var(--blue-900); font-variant-numeric: tabular-nums; }
+
+table { width: 100%; border-collapse: collapse; background: var(--card); font-size: 0.92rem; }
+th, td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+
+.empty { text-align: center; color: var(--muted); padding: 1.5rem; }
+
+@media (max-width: 640px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .topbar .who { display: none; }
+}

@@ -1,0 +1,17 @@
+# Web framework and server
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9      # needed for the login form
+
+# Database
+sqlalchemy>=2.0,<3
+alembic>=1.13
+psycopg[binary]>=3.2         # PostgreSQL driver
+
+# Settings, validation, auth
+pydantic>=2.7,<3
+pydantic-settings>=2.3
+email-validator>=2.1         # validates email addresses (EmailStr)
+bcrypt>=4.1                  # password hashing
+pyjwt>=2.8                   # login tokens
+tzdata                       # timezone data (needed on Windows / slim images)
