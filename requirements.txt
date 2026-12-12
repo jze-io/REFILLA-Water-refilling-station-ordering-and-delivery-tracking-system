@@ -1,3 +1,17 @@
-# Vercel installs the Python packages listed here (the real list lives in
-# backend/requirements.txt so Docker and local development use the same one).
--r backend/requirements.txt
+# Python packages for Vercel (it reads this file at the project root).
+# Keep in sync with backend/requirements.txt: a test checks they match.
+
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+sqlalchemy>=2.0,<3
+alembic>=1.13
+psycopg[binary]>=3.2
+pydantic>=2.7,<3
+pydantic-settings>=2.3
+email-validator>=2.1
+bcrypt>=4.1
+pyjwt>=2.8
+tzdata
+pillow>=10.4
+vercel-blob>=0.6
