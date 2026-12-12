@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Water Station · Deliveries</title>
+  <title>Refilla · Deliveries</title>
   <meta name="theme-color" content="#0b2440">
   <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -24,7 +24,7 @@
         <path class="jug" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
         <rect class="cap" x="38" y="0" width="24" height="15" rx="4" />
       </svg>
-      <span class="brand-name">Water Station</span>
+      <span class="brand-name">Refilla</span>
     </a>
     <span class="app-title">Deliveries</span>
     <span class="header-spacer"></span>
@@ -38,6 +38,19 @@
   </header>
 
   <main id="main" tabindex="-1" class="page page--driver">
+    <!-- Shift: drivers must be on duty to take deliveries out (hidden for admins) -->
+    <section class="shift-card" id="shift-card" aria-labelledby="shift-title" hidden>
+      <div class="shift-state">
+        <span class="shift-light" aria-hidden="true"></span>
+        <div>
+          <p class="eyebrow">Your shift</p>
+          <h2 id="shift-title">Off duty</h2>
+          <p class="shift-sub" id="shift-sub">Start your shift to take out deliveries.</p>
+        </div>
+      </div>
+      <button type="button" class="btn btn-xl btn-success" id="shift-button"><span data-icon="power"></span>Start shift</button>
+    </section>
+
     <!-- Today's run: done / total with a water-level progress tube -->
     <section class="run-card" aria-labelledby="heading">
       <div class="run-top">

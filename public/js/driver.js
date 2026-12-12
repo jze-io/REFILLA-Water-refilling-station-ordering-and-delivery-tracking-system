@@ -1,7 +1,8 @@
 /*
  * Driver page: today's deliveries grouped by time slot (the API already
- * sorts them by slot). Drivers start a delivery, then mark it delivered and
- * record how many empty gallons (bottles) they collected.
+ * sorts them by slot). Drivers start their shift, start a delivery, then
+ * mark it delivered with a proof photo and the number of empty gallons
+ * (bottles) they collected. Every order here is already paid by GCash.
  *
  * Made for a phone used outdoors with one hand: big buttons, high contrast,
  * the next stop highlighted, and Call / Navigate one tap away.
@@ -20,6 +21,7 @@ const filterButtons = [...document.querySelectorAll(".filter .chip")];
 const EMPTIES_MAX = 100; // the API accepts 0 to 100
 
 let orders = [];            // last list from the API
+let onDuty = Boolean(user.is_on_duty); // admins don't use shifts
 let filter = "todo";        // "todo", "done" or "all"
 let actionRunning = false;  // pauses auto-refresh while a button's request runs
 // Empties counts the driver changed but hasn't saved yet, by order id, so the
@@ -99,11 +101,15 @@ function emptiesControl(order) {
 /** The big action at the bottom of a card depends on the status and who has it. */
 function actionArea(order) {
   if (order.status === "confirmed") {
+    const blocked = user.role === "driver" && !onDuty;
+    const hintId = `start-hint-${order.id}`;
     return el("div", { class: "stop-action" },
       el("button", {
-        type: "button", class: "btn btn-ink btn-xl",
+        type: "button", class: "btn btn-ink btn-xl", disabled: blocked,
+        "aria-describedby": blocked ? hintId : null,
         onclick: (event) => startDelivery(order, event.currentTarget),
       }, icon("truck"), "Start delivery"),
+      blocked && el("p", { class: "start-hint", id: hintId }, icon("power"), "Start your shift first (button at the top)."),
     );
   }
 
@@ -113,13 +119,12 @@ function actionArea(order) {
       const who = order.driver ? order.driver.full_name : "station staff";
       return el("div", { class: "stop-action" }, el("p", { class: "taken" }, icon("truck"), `Taken by ${who}`));
     }
-    const empties = emptiesControl(order);
     return el("div", { class: "stop-action" },
-      empties.row,
       el("button", {
         type: "button", class: "btn btn-success btn-xl",
-        onclick: (event) => markDelivered(order, empties.read(), event.currentTarget),
-      }, icon("check"), "Mark delivered"),
+        onclick: () => openProofStep(order),
+      }, icon("camera"), "Mark delivered"),
+      el("p", { class: "start-hint quiet" }, icon("info"), "You'll take a photo of the gallons at the door."),
     );
   }
 
@@ -144,7 +149,7 @@ function stopCard(order, isNext) {
     ),
     el("div", { class: "stop-load" },
       el("span", { class: "qty" }, gallons(order.total_quantity)),
-      el("span", { class: "collect" }, `Collect ${money(order.total_amount)}`),
+      el("span", { class: "paid-tag" }, icon("check"), `${money(order.total_amount)} paid by GCash`),
     ),
     el("p", { class: "stop-address" }, icon("pin"), el("span", {}, order.delivery_address)),
     order.notes && el("p", { class: "stop-note" }, icon("note"), el("span", {}, order.notes)),
@@ -173,6 +178,18 @@ function doneCard(order) {
       statusBadge(order.status),
     ),
     el("p", { class: "done-line" }, icon("check"), `Delivered ${formatTime(order.delivered_at)} · ${empties}`),
+    order.delivery_proof && el("p", { class: "done-photo" },
+      icon("camera"), "Photo taken ✓",
+      el("button", {
+        type: "button", class: "link-button",
+        onclick: () => showPhotoDialog({
+          title: `Delivery photo · order #${order.id}`,
+          path: `/api/orders/${order.id}/delivery-proof/photo`,
+          altText: `Proof-of-delivery photo for order #${order.id}`,
+          caption: `${order.customer.full_name} · ${formatTime(order.delivery_proof.created_at)}`,
+        }),
+      }, "View"),
+    ),
   );
 }
 
@@ -266,32 +283,197 @@ async function loadDeliveries({ firstLoad = false } = {}) {
 
 // ---------- Actions ----------
 
-async function changeStatus(order, status, empties, button, busyLabel, successText) {
+async function startDelivery(order, button) {
   actionRunning = true;
   try {
-    await withBusy(button, busyLabel, () => api(`/api/orders/${order.id}/status`, {
+    await withBusy(button, "Starting…", () => api(`/api/orders/${order.id}/status`, {
       method: "PATCH",
-      json: { status, empties_returned: empties },
+      json: { status: "out_for_delivery" },
     }));
-    emptiesDraft.delete(order.id);
-    toast(successText);
+    toast(`On the way to ${order.customer.full_name}.`);
   } catch (err) {
-    // E.g. another driver took it first: show why, then reload the real state.
+    // E.g. another driver took it first, or the shift ended: show why, then reload.
     toast(err.message, "error");
+    if (err.status === 409 && user.role === "driver") syncShift();
   } finally {
     actionRunning = false;
   }
   await loadDeliveries();
 }
 
-function startDelivery(order, button) {
-  return changeStatus(order, "out_for_delivery", 0, button, "Starting…",
-    `On the way to ${order.customer.full_name}.`);
+// ---------- Shift: on duty / off duty ----------
+
+const shiftCard = document.getElementById("shift-card");
+const shiftButton = document.getElementById("shift-button");
+let shiftStartedAt = null; // from GET /api/driver/shift
+
+/** Keep the saved user's duty state in step, so other pages see the same thing. */
+function storeDuty(isOnDuty) {
+  const saved = Session.user;
+  if (!saved) return;
+  saved.is_on_duty = isOnDuty;
+  localStorage.setItem("user", JSON.stringify(saved));
 }
 
-function markDelivered(order, empties, button) {
-  return changeStatus(order, "delivered", empties, button, "Saving…",
-    `Order #${order.id} delivered · ${empties} empty gallon${empties === 1 ? "" : "s"} collected.`);
+function renderShift() {
+  shiftCard.classList.toggle("is-on", onDuty);
+  document.getElementById("shift-title").textContent = onDuty ? "On duty" : "Off duty";
+  document.getElementById("shift-sub").textContent = onDuty
+    ? (shiftStartedAt ? `Since ${formatTime(shiftStartedAt)}. You can take out deliveries.` : "You can take out deliveries.")
+    : "Start your shift to take out deliveries.";
+  shiftButton.className = `btn btn-xl ${onDuty ? "btn-secondary" : "btn-success"}`;
+  shiftButton.replaceChildren(icon("power"), onDuty ? "End shift" : "Start shift");
+}
+
+/** Ask the server for the real shift (it may have changed on another device or by the admin). */
+async function syncShift() {
+  try {
+    const shift = await api("/api/driver/shift");
+    onDuty = Boolean(shift.is_on_duty);
+    shiftStartedAt = shift.started_at;
+    storeDuty(onDuty);
+    renderShift();
+    render();
+  } catch { /* keep the last known state */ }
+}
+
+shiftButton.addEventListener("click", async () => {
+  if (onDuty) {
+    const ok = await confirmDialog({
+      title: "End your shift?",
+      message: "You won't be able to take out deliveries until you start a new shift. " +
+        "Finish the deliveries you have on the road first.",
+      confirmLabel: "End shift",
+      cancelLabel: "Keep working",
+    });
+    if (!ok) return;
+  }
+  actionRunning = true;
+  try {
+    const fresh = await withBusy(shiftButton, onDuty ? "Ending…" : "Starting…",
+      () => api(`/api/driver/shift/${onDuty ? "end" : "start"}`, { method: "POST" }));
+    onDuty = Boolean(fresh.is_on_duty);
+    toast(onDuty ? "Shift started. Drive safe!" : "Shift ended. Thanks for today!");
+  } catch (err) {
+    toast(err.message, "error"); // e.g. "deliveries still on the road"
+  } finally {
+    actionRunning = false;
+  }
+  await syncShift(); // gets the start time from the server
+});
+
+if (user.role === "driver") {
+  shiftCard.hidden = false;
+  renderShift();
+  syncShift();
+}
+
+// ---------- Proof of delivery: photo + empties ----------
+
+/**
+ * "Mark delivered" opens this step: take a photo of the gallons at the door
+ * (the phone's camera opens), check it, set the empties, then confirm.
+ */
+function openProofStep(order) {
+  const fileInput = el("input", {
+    id: "proof-photo", type: "file", accept: "image/*", capture: "environment",
+    "aria-describedby": "proof-photo-error",
+  });
+  const photoError = el("p", { class: "field-error", id: "proof-photo-error", hidden: true });
+  const pickBox = el("label", { class: "file-pick is-camera", for: "proof-photo" },
+    fileInput,
+    el("span", { class: "pick-icon", "aria-hidden": "true" }, icon("camera")),
+    el("span", {}, "Take photo", el("small", {}, "Show the gallons at the customer's door")),
+  );
+  const preview = el("div", { class: "file-preview is-big", hidden: true });
+  const empties = emptiesControl(order);
+  const alertBox = el("div", { class: "form-alert", role: "alert" });
+  const confirmButton = el("button", { type: "submit", class: "btn btn-success btn-xl btn-block" }, icon("check"), "Confirm delivery");
+  let previewUrl = null;
+
+  function setPhotoError(text) {
+    photoError.hidden = !text;
+    photoError.replaceChildren();
+    if (text) photoError.append(icon("alert"), el("span", {}, text));
+    pickBox.classList.toggle("is-invalid", Boolean(text));
+  }
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files[0];
+    setPhotoError("");
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setPhotoError("That file is not a photo. Please take a picture with the camera.");
+      fileInput.value = "";
+      return;
+    }
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    preview.replaceChildren(
+      el("img", { src: previewUrl, alt: `Your proof photo for order #${order.id}` }),
+      el("div", { class: "file-row" },
+        el("span", { class: "photo-ok" }, icon("check"), "Photo ready"),
+        el("span", { class: "spacer" }),
+        el("button", { type: "button", class: "btn btn-secondary", onclick: () => fileInput.click() }, icon("camera"), "Retake"),
+      ),
+    );
+    preview.hidden = false;
+    pickBox.hidden = true;
+  });
+
+  const form = el("form", { class: "proof-form", novalidate: true },
+    el("p", { class: "proof-for" }, icon("pin"), el("span", {}, el("strong", {}, order.customer.full_name), ` · ${order.delivery_address}`)),
+    el("h3", { class: "pay-section-title" }, el("span", { class: "step-dot" }, "1"), "Photo of the delivery"),
+    pickBox, preview, photoError,
+    el("h3", { class: "pay-section-title proof-gap" }, el("span", { class: "step-dot" }, "2"), "Empty gallons"),
+    empties.row,
+    alertBox,
+    confirmButton,
+  );
+
+  const sheet = openSheet({
+    title: `Deliver order #${order.id}`,
+    subtitle: `${gallons(order.total_quantity)} · paid by GCash`,
+    content: [form],
+    onClose: () => { if (previewUrl) URL.revokeObjectURL(previewUrl); },
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    alertBox.className = "form-alert";
+    alertBox.replaceChildren();
+    const file = fileInput.files[0];
+    if (!file) {
+      setPhotoError("Take a photo first. It's the proof that the water arrived.");
+      fileInput.focus();
+      return;
+    }
+    const emptiesCount = empties.read();
+    actionRunning = true;
+    try {
+      await withBusy(confirmButton, "Uploading…", async () => {
+        const data = new FormData();
+        data.append("photo", await shrinkImage(file), "delivery.jpg");
+        data.append("empties_returned", String(emptiesCount));
+        return api(`/api/orders/${order.id}/deliver`, { method: "POST", multipart: data });
+      });
+      emptiesDraft.delete(order.id);
+      sheet.close();
+      toast(`Order #${order.id} delivered · ${emptiesCount} empty gallon${emptiesCount === 1 ? "" : "s"} collected.`);
+      await loadDeliveries();
+    } catch (err) {
+      if (err.status === 422) {
+        setPhotoError(err.message); // e.g. "That file is not a photo"
+        preview.hidden = true;
+        pickBox.hidden = false;
+        fileInput.value = "";
+      } else {
+        alertBox.className = "form-alert is-shown";
+        alertBox.replaceChildren(icon("alert"), el("span", {}, err.message));
+      }
+    } finally {
+      actionRunning = false;
+    }
+  });
 }
 
 refreshButton.addEventListener("click", () => withBusy(refreshButton, "", () => loadDeliveries()));

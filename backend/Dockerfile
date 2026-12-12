@@ -14,8 +14,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Run as a normal user, not root, for safety.
-RUN useradd --create-home appuser
+# Run as a normal user, not root, for safety. The uploads folder (GCash
+# receipts, delivery photos) must be writable by that user.
+RUN useradd --create-home appuser \
+    && mkdir -p /app/uploads \
+    && chown appuser:appuser /app/uploads
 USER appuser
 
 EXPOSE 8000

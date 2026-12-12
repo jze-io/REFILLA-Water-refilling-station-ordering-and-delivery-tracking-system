@@ -30,6 +30,9 @@ services:
       # Built from the POSTGRES_* values; "db" is the database service's hostname.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads              # receipts + delivery photos survive restarts
     depends_on:
       db:
         condition: service_healthy        # wait until PostgreSQL accepts connections
@@ -46,10 +49,11 @@ services:
       - "${HTTP_PORT:-8080}:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./frontend:/usr/share/nginx/html:ro
+      - ./public:/usr/share/nginx/html:ro
     depends_on:
       api:
         condition: service_healthy
 
 volumes:
   pgdata:
+  uploads:

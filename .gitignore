@@ -16,3 +16,6 @@ Thumbs.db
 
 # Local SQLite databases (quick try-out mode)
 *.db
+
+# Uploaded photos (GCash receipts, delivery proofs): private, never commit
+backend/uploads/

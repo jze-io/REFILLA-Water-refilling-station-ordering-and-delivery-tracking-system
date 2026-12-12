@@ -1,4 +1,10 @@
-/* Customer page: place an order and follow the status of your orders. */
+/*
+ * Customer page: place an order, pay for it with GCash, and follow its status.
+ *
+ * Payment flow: after placing an order the customer sends the money with the
+ * GCash app, then gives us the 13-digit reference number and a screenshot of
+ * the receipt. The station checks it by hand and then confirms the order.
+ */
 
 const user = requireRole("customer");
 setupTopbar(user);
@@ -35,6 +41,14 @@ const STEPS = [
   { status: "delivered", label: "Delivered", time: (order) => order.delivered_at },
 ];
 
+// What the "Placed" step says while the order waits for its payment.
+const PLACED_SUBLABEL = {
+  unpaid: "Waiting for payment",
+  submitted: "Checking payment",
+  verified: "Paid",
+  rejected: "Pay again",
+};
+
 let refillPrice = 0;
 let slots = [];
 let showAllPast = false;
@@ -55,14 +69,25 @@ function renderGreetingStatus(active) {
   const count = (status) => active.filter((o) => o.status === status).length;
   const onTheWay = count("out_for_delivery");
   const confirmed = active.find((o) => o.status === "confirmed");
+  const toPay = active.find((o) => o.status === "placed" && ["unpaid", "rejected"].includes(o.payment_status));
   let text;
   if (onTheWay) {
     text = onTheWay === 1 ? "Your water is on the way!" : `${onTheWay} orders are on the way!`;
+  } else if (toPay) {
+    // Same words as the order card: "not accepted -> Pay again", or "Pay now".
+    const rejected = toPay.payment_status === "rejected";
+    box.replaceChildren(
+      el("span", {}, rejected
+        ? `Your payment for order #${toPay.id} wasn't accepted.`
+        : `Order #${toPay.id} is waiting for your GCash payment.`),
+      el("button", { type: "button", class: "link-button", onclick: () => openPaymentStep(toPay) }, rejected ? "Pay again" : "Pay now"),
+    );
+    return;
   } else if (confirmed) {
     const day = relativeDay(confirmed.delivery_date) || formatDate(confirmed.delivery_date);
     text = `Order #${confirmed.id} is confirmed for ${day}, ${slotText(confirmed.time_slot)}.`;
   } else if (count("placed")) {
-    text = "We've got your order. The station will confirm it soon.";
+    text = "We've got your payment details. The station will check them and confirm your order soon.";
   } else {
     text = "Need water? Order a refill below. It only takes a few seconds.";
   }
@@ -214,6 +239,8 @@ function waterProgress(order, animate) {
 
     let timeText = done ? formatTime(step.time(order)) : "";
     if (current && step.status === "out_for_delivery") timeText = "On the way";
+    // Payment is part of the "Placed" stage.
+    if (current && step.status === "placed") timeText = PLACED_SUBLABEL[order.payment_status] || timeText;
 
     // Hidden words so screen readers hear the progress, not just the labels.
     const srState = current ? "Current step: " : done ? "Done: " : "Not reached: ";
@@ -252,9 +279,10 @@ function orderCard(order, { past = false, animate = false } = {}) {
         el("span", { class: "order-id" }, `Order #${order.id}`),
         el("h4", { class: "order-name", id: titleId }, `${gallons(order.total_quantity)} · ${money(order.total_amount)}`),
       ),
-      statusBadge(order.status),
+      el("div", { class: "chips" }, statusBadge(order.status), paymentBadge(order, "customer")),
     ),
     waterProgress(order, animate),
+    paymentNextStep(order),
     el("div", { class: "order-meta" },
       el("div", {}, icon("calendar"), el("span", {}, when)),
       el("div", {}, icon("pin"), el("span", {}, order.delivery_address)),
@@ -262,6 +290,18 @@ function orderCard(order, { past = false, animate = false } = {}) {
       !past && order.notes && el("div", {}, icon("note"), el("span", {}, order.notes)),
       order.status === "delivered" && order.empties_returned > 0 &&
         el("div", {}, icon("check"), el("span", {}, `${order.empties_returned} empty gallon${order.empties_returned === 1 ? "" : "s"} returned`)),
+    ),
+    order.delivery_proof && el("div", { class: "order-foot" },
+      el("button", {
+        type: "button",
+        class: "btn btn-secondary btn-sm",
+        onclick: () => showPhotoDialog({
+          title: `Delivery photo · order #${order.id}`,
+          path: `/api/orders/${order.id}/delivery-proof/photo`,
+          altText: `Photo taken by the driver when order #${order.id} was delivered`,
+          caption: `Taken by ${order.delivery_proof.uploaded_by.full_name}, ${formatTime(order.delivery_proof.created_at)}.`,
+        }),
+      }, icon("image"), "View delivery photo"),
     ),
     order.status === "placed" && el("div", { class: "order-foot" },
       el("button", {
@@ -343,7 +383,9 @@ async function cancelOrder(order, button) {
   const ok = await confirmDialog({
     title: `Cancel order #${order.id}?`,
     message: `${gallons(order.total_quantity)} for ${formatDate(order.delivery_date)}, ${slotText(order.time_slot)}. ` +
-      "You can place a new order anytime.",
+      (["submitted", "verified"].includes(order.payment_status)
+        ? `You already sent your GCash payment, so the station will refund ${money(order.total_amount)} to your GCash.`
+        : "You can place a new order anytime."),
     confirmLabel: "Cancel order",
     cancelLabel: "Keep order",
     danger: true,
@@ -357,6 +399,249 @@ async function cancelOrder(order, button) {
   } catch (err) {
     toast(err.message, "error");
   }
+}
+
+// ---------- GCash: what to do next on each order card ----------
+
+/** A short box under the progress telling the customer what happens next. */
+function paymentNextStep(order) {
+  const state = paymentState(order);
+  const latest = latestPayment(order);
+  const amount = money(order.total_amount);
+
+  if (order.status === "cancelled") {
+    if (state === "refund_needed") {
+      return el("div", { class: "pay-note-box is-info" }, icon("undo"),
+        el("p", {}, el("strong", {}, "Refund in progress. "), `The station will send ${amount} back to your GCash.`));
+    }
+    if (state === "refunded") {
+      return el("div", { class: "pay-note-box is-ok" }, icon("check"),
+        el("p", {}, el("strong", {}, "Refunded. "), `${amount} was sent back to your GCash.`));
+    }
+    return null;
+  }
+  if (order.status !== "placed") return null; // paid and on its way: nothing to do
+
+  if (state === "unpaid") {
+    return el("div", { class: "pay-note-box is-action" },
+      icon("wallet"),
+      el("p", {}, el("strong", {}, `Pay ${amount} with GCash `), "so the station can confirm your order."),
+      el("button", { type: "button", class: "btn btn-primary btn-sm", onclick: () => openPaymentStep(order) }, "Pay now"),
+    );
+  }
+  if (state === "submitted") {
+    return el("div", { class: "pay-note-box is-wait" }, icon("clock"),
+      el("p", {}, el("strong", {}, "Payment being checked. "),
+        "Ref ", el("span", { class: "ref-no" }, formatReference(latest.reference_no)),
+        ". We'll confirm your order as soon as we see it."));
+  }
+  if (state === "rejected") {
+    return el("div", { class: "pay-note-box is-problem" },
+      icon("alert"),
+      el("p", {}, el("strong", {}, "Your payment wasn't accepted. "),
+        latest && latest.reject_reason ? `The station says: “${latest.reject_reason}”` : "Please check it and pay again."),
+      el("button", { type: "button", class: "btn btn-primary btn-sm", onclick: () => openPaymentStep(order) }, "Pay again"),
+    );
+  }
+  if (state === "verified") {
+    return el("div", { class: "pay-note-box is-ok" }, icon("check"),
+      el("p", {}, el("strong", {}, "Paid. "), "The station will confirm your delivery time soon."));
+  }
+  return null;
+}
+
+// ---------- GCash: the payment step ----------
+
+let paymentInfo = null; // the station's GCash account, loaded once
+
+/**
+ * Open the payment step for one order: how much to send and where, then
+ * the reference number and a receipt screenshot.
+ */
+async function openPaymentStep(order) {
+  try {
+    if (!paymentInfo) paymentInfo = await api("/api/payment-info");
+  } catch (err) {
+    toast(`Couldn't load the GCash details: ${err.message}`, "error");
+    return;
+  }
+  const info = paymentInfo;
+  const amount = money(order.total_amount);
+  const amountPlain = Number(order.total_amount).toFixed(2);
+  const day = relativeDay(order.delivery_date) || formatDate(order.delivery_date);
+
+  // --- Step 1: how to pay
+  const payTo = el("div", { class: "pay-to" },
+    el("div", { class: "pay-amount" },
+      el("span", { class: "pay-amount-label" }, "Amount to send"),
+      el("strong", { class: "pay-amount-value" }, amount),
+      el("button", { type: "button", class: "btn btn-ghost btn-sm", onclick: () => copyText(amountPlain, "Amount") }, icon("copy"), "Copy amount"),
+    ),
+    el("div", { class: "pay-account" },
+      el("span", { class: "gcash-mark", "aria-hidden": "true" }, "G"),
+      el("div", { class: "pay-account-text" },
+        el("span", { class: "pay-account-label" }, "Send to this GCash account"),
+        el("strong", {}, info.gcash_name || "Refilla"),
+        el("span", { class: "ref-no pay-number" }, info.gcash_number || "—"),
+      ),
+      info.gcash_number && el("button", {
+        type: "button", class: "btn btn-secondary btn-sm",
+        onclick: () => copyText(info.gcash_number.replace(/\s/g, ""), "GCash number"),
+      }, icon("copy"), "Copy number"),
+    ),
+  );
+  const qr = info.has_qr && el("details", { class: "pay-qr" },
+    el("summary", {}, icon("qr"), "Show the station's QR code"),
+    photoFrame("/api/payment-info/qr", "The station's GCash QR code", "qr-frame"),
+  );
+  const steps = el("ol", { class: "pay-steps" },
+    el("li", {}, "Open GCash and tap ", el("strong", {}, "Send"), info.has_qr ? " (or scan the QR code)." : "."),
+    el("li", {}, "Send exactly ", el("strong", {}, amount), ` to ${info.gcash_name || "the station"}.`),
+    el("li", {}, "On the receipt, find the 13-digit ", el("strong", {}, "Ref No."), " and take a screenshot."),
+    el("li", {}, "Enter the reference number and add the screenshot below."),
+  );
+
+  // --- Step 2: the proof
+  const refInput = el("input", {
+    id: "pay-ref", type: "text", inputmode: "numeric", autocomplete: "off", spellcheck: "false",
+    maxlength: "20", placeholder: "1234 567 890123", "aria-describedby": "pay-ref-hint pay-ref-error", required: true,
+  });
+  const refError = el("p", { class: "field-error", id: "pay-ref-error", hidden: true });
+  const fileInput = el("input", { id: "pay-receipt", type: "file", accept: "image/*", "aria-describedby": "pay-receipt-error" });
+  const fileError = el("p", { class: "field-error", id: "pay-receipt-error", hidden: true });
+  const pickBox = el("label", { class: "file-pick", for: "pay-receipt" },
+    fileInput,
+    el("span", { class: "pick-icon", "aria-hidden": "true" }, icon("upload")),
+    el("span", {}, "Add the receipt screenshot", el("small", {}, "From your gallery · JPG or PNG, up to 8 MB")),
+  );
+  const preview = el("div", { class: "file-preview", hidden: true });
+  const alertBox = el("div", { class: "form-alert", role: "alert" });
+  const submit = el("button", { type: "submit", class: "btn btn-primary btn-lg btn-block" }, icon("check"), "Send payment details");
+  let previewUrl = null;
+
+  function setError(box, input, text) {
+    box.hidden = !text;
+    box.replaceChildren();
+    if (text) box.append(icon("alert"), el("span", {}, text));
+    if (input) {
+      if (text) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    }
+  }
+  function checkRef() {
+    const digits = cleanReference(refInput.value);
+    if (!digits) return "Enter the reference number from your GCash receipt.";
+    if (digits.length !== 13) return `The reference number has 13 digits (you entered ${digits.length}).`;
+    return "";
+  }
+  refInput.addEventListener("blur", () => {
+    if (!refInput.value) return;
+    setError(refError, refInput, checkRef());
+    if (!checkRef()) refInput.value = formatReference(refInput.value); // easier to compare with the receipt
+  });
+  refInput.addEventListener("input", () => { if (refInput.getAttribute("aria-invalid")) setError(refError, refInput, checkRef()); });
+
+  function showPreview(file) {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    preview.replaceChildren(
+      el("img", { src: previewUrl, alt: "Preview of your receipt screenshot" }),
+      el("div", {}, el("div", { class: "file-name" }, file.name), el("div", { class: "file-size" }, `${Math.max(1, Math.round(file.size / 1024))} KB`)),
+      el("span", { class: "spacer" }),
+      el("button", { type: "button", class: "btn btn-secondary btn-sm", onclick: () => fileInput.click() }, "Change"),
+    );
+    preview.hidden = false;
+    pickBox.hidden = true;
+  }
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files[0];
+    setError(fileError, null, "");
+    pickBox.classList.remove("is-invalid");
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError(fileError, null, "That file is not a picture. Choose the screenshot of your GCash receipt.");
+      pickBox.classList.add("is-invalid");
+      fileInput.value = "";
+      return;
+    }
+    showPreview(file);
+  });
+
+  const form = el("form", { class: "pay-form", novalidate: true },
+    el("h3", { class: "pay-section-title" }, el("span", { class: "step-dot" }, "2"), "Tell us about your payment"),
+    el("div", { class: "field" },
+      el("label", { for: "pay-ref" }, "GCash reference number"),
+      el("div", { class: "input-wrap" }, el("span", { class: "lead" }, icon("note")), refInput),
+      el("p", { class: "hint", id: "pay-ref-hint" }, "13 digits, shown as “Ref No.” on your GCash receipt."),
+      refError,
+    ),
+    el("div", { class: "field" },
+      el("span", { class: "label-text" }, "Receipt screenshot"),
+      pickBox, preview, fileError,
+    ),
+    alertBox,
+    submit,
+    el("p", { class: "pay-fineprint" }, icon("shield"), "The station checks every payment by hand before confirming. Never send money to any other number."),
+  );
+
+  const sheet = openSheet({
+    title: `Pay for order #${order.id}`,
+    subtitle: `${gallons(order.total_quantity)} · ${day}, ${slotText(order.time_slot)}`,
+    content: [
+      el("h3", { class: "pay-section-title" }, el("span", { class: "step-dot" }, "1"), "Send the money with GCash"),
+      payTo, qr, steps, form,
+    ],
+    onClose: () => { if (previewUrl) URL.revokeObjectURL(previewUrl); },
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    alertBox.className = "form-alert";
+    alertBox.replaceChildren();
+    const refProblem = checkRef();
+    setError(refError, refInput, refProblem);
+    const file = fileInput.files[0];
+    setError(fileError, null, file ? "" : "Add the screenshot of your GCash receipt.");
+    pickBox.classList.toggle("is-invalid", !file);
+    if (refProblem) { refInput.focus(); return; }
+    if (!file) { fileInput.focus(); return; }
+
+    try {
+      const updated = await withBusy(submit, "Sending…", async () => {
+        const data = new FormData();
+        data.append("reference_no", cleanReference(refInput.value));
+        data.append("receipt", await shrinkImage(file), file.name || "receipt.jpg");
+        return api(`/api/orders/${order.id}/payments`, { method: "POST", multipart: data });
+      });
+      // Success: thank the customer, then refresh the list behind the sheet.
+      sheet.body.replaceChildren(el("div", { class: "sheet-success" },
+        el("span", { class: "success-icon" }, icon("check")),
+        el("h3", { tabindex: "-1", id: "pay-done" }, "Payment details sent"),
+        el("p", {}, `Thank you! The station will check your GCash payment and confirm order #${updated.id}.`),
+        el("p", { class: "ref-no" }, `Ref ${formatReference(refInput.value)}`),
+        el("button", { type: "button", class: "btn btn-primary", onclick: () => sheet.close() }, "Done"),
+      ));
+      sheet.body.querySelector("#pay-done").focus();
+      loadOrders();
+    } catch (err) {
+      const text = err.message;
+      if (err.status === 409 && /reference|13 digits/i.test(text)) {
+        setError(refError, refInput, text);
+        refInput.focus();
+      } else if (err.status === 422) {
+        setError(fileError, null, text);
+        pickBox.hidden = false;
+        preview.hidden = true;
+        pickBox.classList.add("is-invalid");
+        fileInput.value = "";
+        fileInput.focus();
+      } else {
+        alertBox.className = "form-alert is-shown";
+        alertBox.replaceChildren(icon("alert"), el("span", {}, text));
+        if (err.status === 409) loadOrders(); // the order changed meanwhile
+      }
+    }
+  });
 }
 
 // ---------- Placing an order ----------
@@ -386,8 +671,8 @@ form.addEventListener("submit", async (event) => {
       localStorage.setItem(ADDRESS_KEY, addressInput.value.trim());
       notesInput.value = "";
       newOrderId = order.id;
-      toast(`Order #${order.id} placed! We'll confirm it soon.`);
       await loadOrders();
+      openPaymentStep(order); // next: pay with GCash
     });
   } catch (err) {
     showMessage(orderMessage, err.message); // shown right above the button

@@ -2,15 +2,18 @@
 
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi import status as http_status
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app import order_service
+from app import order_service, payment_service
 from app.database import get_db
 from app.deps import get_current_user, require_roles
+from app.errors import NotFound
 from app.models import OrderStatus, Role, User
 from app.schemas import OrderCreate, OrderOut, StatusUpdate
+from app.uploads import image_response, save_image
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
@@ -66,3 +69,54 @@ def update_status(
     return order_service.change_status(
         db, order_id, data.status, user, empties_returned=data.empties_returned
     )
+
+
+@router.post("/{order_id}/payments", response_model=OrderOut, status_code=http_status.HTTP_201_CREATED)
+async def submit_payment(
+    order_id: int,
+    reference_no: str = Form(..., description="13-digit GCash reference number"),
+    receipt: UploadFile = File(..., description="Screenshot of the GCash receipt"),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(Role.CUSTOMER)),
+):
+    """Customer reports their GCash payment (sent as a multipart form)."""
+    receipt_path = await save_image(receipt, "receipts")
+    return payment_service.submit_payment(db, order_id, user, reference_no, receipt_path)
+
+
+@router.post("/{order_id}/deliver", response_model=OrderOut)
+async def deliver(
+    order_id: int,
+    photo: UploadFile = File(..., description="Proof-of-delivery photo"),
+    empties_returned: int = Form(0, ge=0, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(Role.DRIVER, Role.ADMIN)),
+):
+    """Mark an order delivered WITH its proof photo (multipart form)."""
+    photo_path = await save_image(photo, "deliveries")
+    return order_service.deliver_with_proof(db, order_id, user, photo_path, empties_returned)
+
+
+@router.get("/{order_id}/delivery-proof/photo", response_class=Response)
+def delivery_photo(
+    order_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The delivery photo: for admins, the order's customer, and its driver."""
+    order = order_service.get_order(db, order_id)
+    order_service.check_can_view(order, user)
+    proof = order.delivery_proof
+    if proof is None or (user.role == Role.DRIVER and order.driver_id != user.id):
+        raise NotFound("No delivery photo for this order")
+    return image_response(proof.photo_path)
+
+
+@router.post("/{order_id}/refund", response_model=OrderOut)
+def mark_refunded(
+    order_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(Role.ADMIN)),
+):
+    """Admin records that the GCash money of a cancelled order was sent back."""
+    return order_service.mark_refunded(db, order_id, user)

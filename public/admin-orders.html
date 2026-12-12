@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Refilla · Orders</title>
+  <meta name="theme-color" content="#0b2440">
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<!-- The sidebar menu is added by js/admin-layout.js -->
+<body data-page="orders" data-title="Orders">
+
+  <main id="main" tabindex="-1" class="page page--admin page--records">
+    <div class="toolbar">
+      <div>
+        <h1>Orders</h1>
+        <p class="page-lede">Every order with its payment, search and export.</p>
+      </div>
+      <span class="spacer"></span>
+      <button type="button" id="export" class="btn btn-secondary btn-sm"><span data-icon="download"></span>Export CSV</button>
+    </div>
+
+    <!-- Filters (also kept in the address bar, so a filtered list can be bookmarked or linked) -->
+    <form class="filters" id="filters" role="search" aria-label="Filter orders">
+      <div class="filter-field filter-search">
+        <label for="f-q">Search</label>
+        <div class="input-wrap">
+          <span data-icon="search" class="lead"></span>
+          <input id="f-q" name="q" type="search" maxlength="100" autocomplete="off" spellcheck="false"
+            placeholder="Name, phone, #id or GCash ref" aria-describedby="f-q-hint"
+            title="Search by customer name, email, phone, address, order #id or GCash reference">
+          <span class="visually-hidden" id="f-q-hint">Searches customer name, email, phone, address, order number and GCash reference.</span>
+        </div>
+      </div>
+      <fieldset class="filter-field filter-dates">
+        <legend>Delivery date</legend>
+        <div class="date-range">
+          <label class="range-label" for="f-from">From</label>
+          <input id="f-from" name="date_from" type="date">
+          <label class="range-label" for="f-to">To</label>
+          <input id="f-to" name="date_to" type="date">
+        </div>
+      </fieldset>
+      <div class="filter-field">
+        <label for="f-status">Status</label>
+        <select id="f-status" name="status">
+          <option value="">All statuses</option>
+          <option value="placed">Placed</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="out_for_delivery">Out for delivery</option>
+          <option value="delivered">Delivered</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="f-payment">Payment</label>
+        <select id="f-payment" name="payment">
+          <option value="">All payments</option>
+          <option value="unpaid">Unpaid</option>
+          <option value="submitted">Payment to check</option>
+          <option value="verified">Paid (verified)</option>
+          <option value="rejected">Rejected</option>
+          <option value="refund_needed">Refund needed</option>
+        </select>
+      </div>
+      <div class="filter-buttons">
+        <button type="submit" class="btn btn-primary btn-sm"><span data-icon="search"></span>Search</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="clear-filters">Clear</button>
+      </div>
+    </form>
+
+    <div id="message" class="message"></div>
+
+    <section class="panel records" aria-labelledby="results-title">
+      <div class="panel-head">
+        <h2 id="results-title">Results</h2>
+        <span class="panel-sub" id="result-count" aria-live="polite"></span>
+      </div>
+      <div class="table-scroll">
+        <table class="rtable rtable--records">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">Placed</th>
+              <th scope="col">Delivery</th>
+              <th scope="col">Customer</th>
+              <th scope="col" class="num">Gallons</th>
+              <th scope="col" class="num">Total</th>
+              <th scope="col">Status</th>
+              <th scope="col">Payment</th>
+              <th scope="col">Driver</th>
+              <th scope="col"><span class="visually-hidden">Details</span></th>
+            </tr>
+          </thead>
+          <tbody id="records"></tbody>
+        </table>
+      </div>
+      <nav class="pager" aria-label="Pages">
+        <button type="button" class="btn btn-secondary btn-sm" id="prev-page"><span data-icon="chevron-left"></span>Prev</button>
+        <span class="pager-info" id="page-info"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="next-page">Next<span data-icon="chevron-right"></span></button>
+      </nav>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/admin-layout.js"></script>
+  <script src="/js/admin-shared.js"></script>
+  <script src="/js/admin-orders.js"></script>
+</body>
+
+</html>

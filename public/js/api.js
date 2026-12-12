@@ -58,9 +58,10 @@ function errorMessage(body, status) {
  * Call the backend. Example:
  *   const orders = await api("/api/orders");
  *   await api("/api/orders", { method: "POST", json: { quantity: 2, ... } });
+ *   await api("/api/orders/5/payments", { method: "POST", multipart: formData }); // with a photo
  * Throws an Error with a readable message if the request fails.
  */
-async function api(path, { method = "GET", json, form } = {}) {
+async function api(path, { method = "GET", json, form, multipart } = {}) {
   const headers = {};
   if (Session.token) headers.Authorization = `Bearer ${Session.token}`;
 
@@ -70,6 +71,10 @@ async function api(path, { method = "GET", json, form } = {}) {
     body = JSON.stringify(json);
   } else if (form !== undefined) {
     body = new URLSearchParams(form); // sent as a regular HTML form
+  } else if (multipart !== undefined) {
+    // A FormData with files. Don't set Content-Type: the browser adds it,
+    // including the "boundary" that separates the parts.
+    body = multipart;
   }
 
   let response;
@@ -150,6 +155,24 @@ const ICONS = {
   lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2",
   "check-circle": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.5l2.7 2.7L16 9.8",
   circle: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z",
+  wallet: "M3 7a2 2 0 0 1 2-2h13v4M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2zM16 14.5h.01",
+  camera: "M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM12 10.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  image: "M3 4h18v16H3zM8.5 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM21 15l-5-5L5 20",
+  download: "M12 3v12M7 10l5 5 5-5M4 21h16",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+  users: "M16 20a6 6 0 0 0-12 0M10 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM22 20a5 5 0 0 0-4-4.9M16 4.2a4 4 0 0 1 0 7.6",
+  activity: "M3 12h4l3-8 4 16 3-8h4",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  menu: "M3 6h18M3 12h18M3 18h18",
+  qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2M14 18h2v2M18 18h2v2h-2",
+  upload: "M12 16V4M7 9l5-5 5 5M4 20h16",
+  "user-plus": "M15 20a6 6 0 0 0-12 0M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM19 8v6M16 11h6",
+  undo: "M4 9h11a5 5 0 0 1 0 10H8M8 5L4 9l4 4",
+  shield: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z",
+  "arrow-right": "M5 12h14M13 6l6 6-6 6",
+  power: "M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0",
+  key: "M15 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM10.8 13.2L3 21M6 18l2 2M8 16l2 2",
 };
 
 /** Return an <svg> icon element, e.g. icon("phone"). */
@@ -439,4 +462,217 @@ function setupTopbar(user) {
     avatar.title = `${user.full_name} (${user.role})`;
   }
   document.getElementById("logout").addEventListener("click", logout);
+}
+
+// ---------- Photos, files and downloads behind the login ----------
+
+/**
+ * Images such as GCash receipts and delivery photos need the login token,
+ * which a plain <img src="..."> can't send. So we fetch the image ourselves
+ * and give the <img> a temporary "blob:" address for it.
+ * Remember to call URL.revokeObjectURL(url) when the image is no longer shown.
+ */
+async function authBlobUrl(path) {
+  let response;
+  try {
+    response = await fetch(path, { headers: { Authorization: `Bearer ${Session.token}` } });
+  } catch {
+    throw new Error("Can't reach the station's server. Check your internet connection and try again.");
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(errorMessage(data, response.status));
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+/**
+ * Fill an <img> with a protected image. Shows a grey placeholder while
+ * loading and a short message if it fails. Frees the previous image.
+ */
+async function loadAuthImage(img, path, altText) {
+  if (img.dataset.blobUrl) URL.revokeObjectURL(img.dataset.blobUrl);
+  img.alt = altText;
+  img.closest(".photo-frame")?.classList.add("is-loading");
+  try {
+    const url = await authBlobUrl(path);
+    img.dataset.blobUrl = url;
+    img.src = url;
+  } catch (err) {
+    img.removeAttribute("src");
+    img.alt = `Couldn't load the photo: ${err.message}`;
+    const frame = img.closest(".photo-frame");
+    if (frame) {
+      frame.classList.add("is-broken");
+      frame.dataset.error = img.alt; // shown by CSS (as text, never as HTML)
+    }
+  } finally {
+    img.closest(".photo-frame")?.classList.remove("is-loading");
+  }
+}
+
+/** Free every blob: image inside `root` (call before removing it from the page). */
+function releaseImages(root) {
+  root.querySelectorAll("img[data-blob-url]").forEach((img) => URL.revokeObjectURL(img.dataset.blobUrl));
+}
+
+/** A framed protected photo: photoFrame("/api/...", "GCash receipt for order #5"). */
+function photoFrame(path, altText, className = "") {
+  const img = el("img", { alt: altText, decoding: "async" });
+  const frame = el("div", { class: `photo-frame ${className}`.trim() }, img);
+  loadAuthImage(img, path, altText);
+  return frame;
+}
+
+/** Download a protected file (e.g. the CSV export) and save it with `fileName`. */
+async function downloadWithAuth(path, fileName) {
+  const url = await authBlobUrl(path);
+  const link = el("a", { href: url, download: fileName, hidden: true });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/**
+ * Make a phone photo smaller before uploading (saves mobile data): the
+ * longest side becomes at most `maxSide` pixels, saved as JPEG.
+ * If the file can't be read as an image, it is returned unchanged and the
+ * server explains what is wrong.
+ */
+async function shrinkImage(file, maxSide = 1600, quality = 0.85) {
+  if (!file.type.startsWith("image/")) return file;
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (!blob || blob.size >= file.size) return file; // already small: keep the original
+    return new File([blob], "photo.jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
+/** Copy text to the clipboard and say so with a toast. */
+async function copyText(text, what = "Copied") {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`${what} copied.`);
+  } catch {
+    toast("Couldn't copy. Please select the text and copy it yourself.", "error");
+  }
+}
+
+// ---------- GCash payments ----------
+
+/** Only the digits of a GCash reference number ("1234 567 890123" -> "1234567890123"). */
+function cleanReference(value) {
+  return String(value).replace(/\D/g, "");
+}
+
+/** "1234567890123" -> "1234 567 890123" (easier to read and compare). */
+function formatReference(value) {
+  const digits = cleanReference(value);
+  if (digits.length !== 13) return digits;
+  return `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;
+}
+
+/** The latest payment of an order (payments come oldest first), or null. */
+function latestPayment(order) {
+  return order.payments && order.payments.length ? order.payments[order.payments.length - 1] : null;
+}
+
+/**
+ * The payment state of an order as one key. Refunds win, because for a
+ * cancelled order that is the thing that still matters.
+ */
+function paymentState(order) {
+  if (order.refund_status === "needed") return "refund_needed";
+  if (order.refund_status === "refunded") return "refunded";
+  return order.payment_status; // unpaid | submitted | verified | rejected
+}
+
+// Customers and the station see slightly different words for the same state.
+const PAYMENT_LABELS = {
+  customer: {
+    unpaid: "Not paid yet", submitted: "Payment being checked", verified: "Paid",
+    rejected: "Payment not accepted", refund_needed: "Refund in progress", refunded: "Refunded",
+  },
+  admin: {
+    unpaid: "Unpaid", submitted: "Payment to check", verified: "Paid (GCash)",
+    rejected: "Payment rejected", refund_needed: "Refund needed", refunded: "Refunded",
+  },
+};
+
+/** A payment chip, e.g. paymentBadge(order, "admin"). Always has text, never colour only. */
+function paymentBadge(order, audience = "customer") {
+  const state = paymentState(order);
+  return el("span", { class: `pay-chip pay-${state}` },
+    icon(state === "verified" || state === "refunded" ? "check" : state === "submitted" ? "clock" : state === "unpaid" ? "wallet" : "alert"),
+    PAYMENT_LABELS[audience][state] || state,
+  );
+}
+
+// ---------- Bigger dialogs (sheets) ----------
+
+/**
+ * A dialog for forms and details, e.g. the GCash payment step.
+ * On phones it slides up from the bottom like a sheet.
+ *   const sheet = openSheet({ title: "Pay with GCash", content: [...], onClose });
+ *   sheet.close();
+ * Escape, the X button and a click on the dark backdrop close it, and focus
+ * goes back to where it was.
+ */
+function openSheet({ title, subtitle = "", content = [], footer = null, size = "md", onClose = null, initialFocus = null }) {
+  const returnFocusTo = document.activeElement;
+  const titleId = `sheet-title-${Date.now()}`;
+  const closeButton = el("button", { type: "button", class: "sheet-close", "aria-label": "Close" }, icon("x"));
+  const titleEl = el("h2", { id: titleId }, title);
+  const subtitleEl = el("p", { class: "sheet-subtitle" }, subtitle);
+  const body = el("div", { class: "sheet-body" }, content);
+  const dialog = el("dialog", { class: `dialog sheet sheet-${size}`, "aria-labelledby": titleId },
+    el("div", { class: "sheet-head" }, el("div", { class: "sheet-titles" }, titleEl, subtitle && subtitleEl), closeButton),
+    body,
+    footer && el("div", { class: "sheet-foot" }, footer),
+  );
+
+  let closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    releaseImages(dialog);
+    dialog.close();
+    dialog.remove();
+    if (onClose) onClose();
+    if (returnFocusTo && returnFocusTo.isConnected) returnFocusTo.focus();
+  }
+  closeButton.addEventListener("click", close);
+  dialog.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
+  // Close on backdrop clicks, but not when a text selection drag ends outside.
+  let downOnBackdrop = false;
+  dialog.addEventListener("mousedown", (event) => { downOnBackdrop = event.target === dialog; });
+  dialog.addEventListener("click", (event) => { if (event.target === dialog && downOnBackdrop) close(); });
+
+  document.body.append(dialog);
+  dialog.showModal();
+  (initialFocus || closeButton).focus();
+  return {
+    dialog, body, close,
+    setTitle(text) { titleEl.textContent = text; },
+    isOpen: () => !closed,
+  };
+}
+
+/** Show a protected photo (receipt or delivery photo) in a dialog. */
+function showPhotoDialog({ title, path, altText, caption = "" }) {
+  return openSheet({
+    title,
+    size: "lg",
+    content: [photoFrame(path, altText, "is-large"), caption && el("p", { class: "photo-caption" }, caption)],
+  });
 }

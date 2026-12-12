@@ -4,37 +4,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Water Station · Admin</title>
+  <title>Refilla · Dashboard</title>
   <meta name="theme-color" content="#0b2440">
   <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
 </head>
 
-<body>
-  <a class="skip-link" href="#main">Skip to main content</a>
-
-  <header class="app-header">
-    <a class="brand" href="/admin.html">
-      <svg class="brand-mark" viewBox="-4 -2 108 154" aria-hidden="true">
-        <!-- Round 5-gallon bottle: blue cap, narrow neck, domed shoulders, ribbed body -->
-        <path class="glass" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
-        <path class="water" d="M8 92c14-6 28-6 42 0s28 6 42 0v46a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10z" />
-        <path class="rib" d="M8 54h84M8 80h84M8 126h84" />
-        <path class="jug" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
-        <rect class="cap" x="38" y="0" width="24" height="15" rx="4" />
-      </svg>
-      <span class="brand-name">Water Station</span>
-    </a>
-    <span class="app-title">Station dashboard</span>
-    <span class="header-spacer"></span>
-    <a href="/driver.html" class="header-link" aria-label="Driver view"><span data-icon="truck"></span><span class="label">Driver view</span></a>
-    <div class="user-chip">
-      <span class="avatar" id="avatar" aria-hidden="true"></span>
-      <span class="who-text"><span id="who"></span><span class="role-pill" id="who-role"></span></span>
-    </div>
-    <button type="button" id="logout" class="btn-header" aria-label="Log out"><span data-icon="logout"></span><span class="label">Log out</span></button>
-  </header>
+<body data-page="dashboard" data-title="Dashboard">
 
   <main id="main" tabindex="-1" class="page page--admin">
     <!-- Day picker -->
@@ -52,6 +29,8 @@
       <button type="button" id="refresh" class="btn btn-secondary btn-sm"><span data-icon="refresh"></span>Refresh</button>
     </div>
     <div id="message" class="message"></div>
+    <!-- Things that need the admin: payments to check, refunds to send (filled by admin.js) -->
+    <div class="attention" id="attention" hidden></div>
 
     <!-- The day at a glance -->
     <section class="kpis" aria-label="The day at a glance">
@@ -101,7 +80,7 @@
       </article>
 
       <article class="kpi kpi--sales">
-        <p class="kpi-label"><span data-icon="cash"></span>Sales (delivered)</p>
+        <p class="kpi-label"><span data-icon="wallet"></span>Sales (GCash, delivered)</p>
         <p class="kpi-value" id="stat-sales">–</p>
         <p class="kpi-sub" id="sales-sub">&nbsp;</p>
       </article>
@@ -113,7 +92,7 @@
         <section class="panel queue" aria-labelledby="queue-title">
           <div class="panel-head">
             <h2 id="queue-title">Waiting for confirmation <span class="count-pill" id="pending-count">–</span></h2>
-            <span class="panel-sub">All dates · soonest delivery first</span>
+            <span class="panel-sub">Payments to check first · then by delivery date</span>
           </div>
           <div class="table-scroll">
           <table class="rtable rtable--queue">
@@ -124,6 +103,7 @@
                 <th scope="col">Customer</th>
                 <th scope="col" class="num">Qty</th>
                 <th scope="col" class="num">Total</th>
+                <th scope="col">Payment</th>
                 <th scope="col"><span class="visually-hidden">Actions</span></th>
               </tr>
             </thead>
@@ -132,7 +112,7 @@
           </div>
         </section>
 
-        <!-- The chosen day's orders -->
+        <!-- The chosen day at a glance (actions live in the queue above and on the Orders page) -->
         <section class="panel day-panel" aria-labelledby="day-heading">
           <div class="panel-head">
             <h2 id="day-heading">Orders for the day</h2>
@@ -140,21 +120,21 @@
             <div class="filter-chips" id="status-filter" role="group" aria-label="Filter by status"></div>
           </div>
           <div class="table-scroll">
-          <table class="rtable rtable--day">
+          <table class="rtable rtable--daysum">
             <thead>
               <tr>
                 <th scope="col">#</th>
                 <th scope="col">Slot</th>
                 <th scope="col">Customer</th>
-                <th scope="col">Address</th>
-                <th scope="col" class="num">Qty</th>
-                <th scope="col" class="num">Total</th>
-                <th scope="col">Status</th>
-                <th scope="col" class="actions-col"><span class="visually-hidden">Actions</span></th>
+                <th scope="col" class="num">Gallons</th>
+                <th scope="col">Status · payment</th>
               </tr>
             </thead>
             <tbody id="day-orders"></tbody>
           </table>
+          </div>
+          <div class="panel-foot">
+            <a class="btn btn-secondary btn-sm" id="day-all-link" href="/admin-orders.html">View all orders for this day<span data-icon="arrow-right"></span></a>
           </div>
         </section>
       </div>
@@ -194,6 +174,8 @@
   </main>
 
   <script src="/js/api.js"></script>
+  <script src="/js/admin-layout.js"></script>
+  <script src="/js/admin-shared.js"></script>
   <script src="/js/admin.js"></script>
 </body>
 

@@ -11,7 +11,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.models import OrderStatus, Role
+from app.models import LogAction, OrderStatus, PaymentStatus, RefundStatus, Role
 
 
 class ORMModel(BaseModel):
@@ -34,6 +34,7 @@ class UserOut(ORMModel):
     full_name: str
     phone: str
     role: Role
+    is_on_duty: bool = False
 
 
 class UserBrief(ORMModel):
@@ -84,6 +85,25 @@ class OrderItemOut(ORMModel):
     subtotal: Decimal
 
 
+class PaymentOut(ORMModel):
+    id: int
+    method: str
+    amount: Decimal
+    reference_no: str
+    status: PaymentStatus
+    submitted_at: datetime
+    reviewed_at: datetime | None
+    reject_reason: str | None
+    # Fetch the receipt image from GET /api/payments/{id}/receipt
+
+
+class DeliveryProofOut(ORMModel):
+    id: int
+    created_at: datetime
+    uploaded_by: UserBrief
+    # Fetch the photo from GET /api/orders/{order_id}/delivery-proof/photo
+
+
 class OrderOut(ORMModel):
     id: int
     status: OrderStatus
@@ -97,6 +117,11 @@ class OrderOut(ORMModel):
     customer: UserBrief
     driver: UserBrief | None
     items: list[OrderItemOut]
+    # "unpaid", or the status of the latest payment: submitted/verified/rejected
+    payment_status: str
+    payments: list[PaymentOut]
+    refund_status: RefundStatus
+    delivery_proof: DeliveryProofOut | None
     created_at: datetime
     confirmed_at: datetime | None
     delivered_at: datetime | None
@@ -133,9 +158,87 @@ class RestockIn(BaseModel):
 
 class DashboardOut(BaseModel):
     date: date
+    payments_to_verify: int
+    refunds_needed: int
     orders: list[OrderOut]
     orders_by_status: dict[OrderStatus, int]
     full_count: int
     empty_count: int
     delivered_count: int
     sales_total: Decimal
+
+
+# ---------- Payments ----------
+
+class PaymentInfoOut(BaseModel):
+    method: str
+    gcash_number: str
+    gcash_name: str
+    has_qr: bool  # if true, show GET /api/payment-info/qr
+
+
+class RejectIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=300)
+
+
+# ---------- Records & activity log ----------
+
+class OrderPage(BaseModel):
+    items: list[OrderOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class ActivityOut(ORMModel):
+    id: int
+    action: LogAction
+    actor: UserBrief | None
+    order_id: int | None
+    from_status: str | None
+    to_status: str | None
+    note: str | None
+    created_at: datetime
+
+
+class ActivityPage(BaseModel):
+    items: list[ActivityOut]
+    total: int
+    limit: int
+    offset: int
+
+
+# ---------- Drivers ----------
+
+class DriverOut(BaseModel):
+    id: int
+    full_name: str
+    email: str
+    phone: str
+    is_active: bool
+    is_on_duty: bool
+    shift_started_at: datetime | None
+    on_the_road: int
+    delivered_today: int
+
+
+class DriverCreate(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str = Field(min_length=1, max_length=120)
+    phone: str = Field(min_length=7, max_length=30)
+
+
+class DriverActiveIn(BaseModel):
+    is_active: bool
+
+
+class ShiftStatusOut(BaseModel):
+    is_on_duty: bool
+    started_at: datetime | None
+
+
+class ShiftOut(ORMModel):
+    id: int
+    started_at: datetime
+    ended_at: datetime | None

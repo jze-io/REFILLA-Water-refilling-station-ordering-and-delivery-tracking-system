@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Refilla · Drivers</title>
+  <meta name="theme-color" content="#0b2440">
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<!-- The sidebar menu is added by js/admin-layout.js -->
+<body data-page="drivers" data-title="Drivers">
+
+  <main id="main" tabindex="-1" class="page page--admin page--drivers">
+    <div class="toolbar">
+      <div>
+        <h1>Drivers</h1>
+        <p class="page-lede">Who is on duty, their deliveries today, and driver accounts.</p>
+      </div>
+      <span class="spacer"></span>
+      <button type="button" id="refresh" class="btn btn-secondary btn-sm"><span data-icon="refresh"></span>Refresh</button>
+      <button type="button" id="add-driver" class="btn btn-primary btn-sm"><span data-icon="user-plus"></span>Add driver</button>
+    </div>
+
+    <!-- "On duty now" summary (filled by admin-drivers.js) -->
+    <section class="duty-summary" id="duty-summary" aria-labelledby="duty-title" aria-live="polite">
+      <div class="duty-big">
+        <span class="duty-light" aria-hidden="true"></span>
+        <div>
+          <h2 id="duty-title"><span id="duty-count">–</span> on duty now</h2>
+          <p class="duty-names" id="duty-names">&nbsp;</p>
+        </div>
+      </div>
+      <dl class="duty-stats">
+        <div><dt>On the road</dt><dd id="road-count">–</dd></div>
+        <div><dt>Delivered today</dt><dd id="delivered-count">–</dd></div>
+        <div><dt>Active drivers</dt><dd id="active-count">–</dd></div>
+      </dl>
+    </section>
+
+    <div id="message" class="message"></div>
+    <div class="driver-list" id="drivers" aria-busy="true"></div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/admin-layout.js"></script>
+  <script src="/js/admin-shared.js"></script>
+  <script src="/js/admin-drivers.js"></script>
+</body>
+
+</html>

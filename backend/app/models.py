@@ -20,6 +20,7 @@ from sqlalchemy import (
     String,
     Text,
     Time,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -45,6 +46,36 @@ class OrderStatus(str, enum.Enum):
     CANCELLED = "cancelled"
 
 
+class PaymentStatus(str, enum.Enum):
+    SUBMITTED = "submitted"  # customer sent the GCash reference + receipt
+    VERIFIED = "verified"    # admin checked it in the station's GCash app
+    REJECTED = "rejected"    # admin could not find / match the payment
+
+
+class RefundStatus(str, enum.Enum):
+    NONE = "none"
+    NEEDED = "needed"        # a paid order was cancelled: money must go back
+    REFUNDED = "refunded"
+
+
+class LogAction(str, enum.Enum):
+    """Everything that is written to the activity log."""
+
+    ORDER_PLACED = "order_placed"
+    PAYMENT_SUBMITTED = "payment_submitted"
+    PAYMENT_VERIFIED = "payment_verified"
+    PAYMENT_REJECTED = "payment_rejected"
+    STATUS_CHANGED = "status_changed"
+    REFUND_MARKED = "refund_marked"
+    SHIFT_STARTED = "shift_started"
+    SHIFT_ENDED = "shift_ended"
+    DRIVER_CREATED = "driver_created"
+    DRIVER_DEACTIVATED = "driver_deactivated"
+    DRIVER_REACTIVATED = "driver_reactivated"
+    STOCK_RESTOCKED = "stock_restocked"
+    STOCK_CORRECTED = "stock_corrected"
+
+
 # The only product for now. Kept as a constant so new sizes can be added later.
 REFILL_20L = "refill_20l"
 
@@ -64,6 +95,8 @@ class User(Base):
     phone: Mapped[str] = mapped_column(String(30))
     role: Mapped[Role] = mapped_column(_enum(Role, "user_role"), default=Role.CUSTOMER)
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Drivers only: True between "Start shift" and "End shift".
+    is_on_duty: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -94,6 +127,11 @@ class Order(Base):
     total_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     empties_returned: Mapped[int] = mapped_column(Integer, default=0)
     notes: Mapped[str | None] = mapped_column(Text)
+    refund_status: Mapped[RefundStatus] = mapped_column(
+        _enum(RefundStatus, "refund_status"),
+        default=RefundStatus.NONE,
+        server_default=RefundStatus.NONE.value,
+    )
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -106,6 +144,13 @@ class Order(Base):
     items: Mapped[list["OrderItem"]] = relationship(
         back_populates="order", cascade="all, delete-orphan"
     )
+    # Oldest first; a customer may pay again after a rejected payment.
+    payments: Mapped[list["Payment"]] = relationship(
+        back_populates="order", order_by="Payment.id", cascade="all, delete-orphan"
+    )
+    delivery_proof: Mapped["DeliveryProof | None"] = relationship(
+        back_populates="order", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (CheckConstraint("empties_returned >= 0", name="ck_orders_empties"),)
 
@@ -113,6 +158,16 @@ class Order(Base):
     def total_quantity(self) -> int:
         """Total number of containers in this order."""
         return sum(item.quantity for item in self.items)
+
+    @property
+    def latest_payment(self) -> "Payment | None":
+        return self.payments[-1] if self.payments else None
+
+    @property
+    def payment_status(self) -> str:
+        """'unpaid', or the status of the most recent payment."""
+        latest = self.latest_payment
+        return latest.status.value if latest else "unpaid"
 
 
 class OrderItem(Base):
@@ -148,3 +203,85 @@ class Inventory(Base):
         CheckConstraint("full_count >= 0", name="ck_inventory_full"),
         CheckConstraint("empty_count >= 0", name="ck_inventory_empty"),
     )
+
+
+class Payment(Base):
+    """A GCash payment the customer reports for an order.
+
+    The customer pays in the GCash app, then sends the 13-digit reference
+    number and a screenshot of the receipt. An admin checks it against the
+    station's GCash account and verifies or rejects it.
+    """
+
+    __tablename__ = "payments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("orders.id", ondelete="CASCADE"), index=True
+    )
+    method: Mapped[str] = mapped_column(String(20), default="gcash")
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # Unique: the same GCash receipt can never be used for two payments.
+    reference_no: Mapped[str] = mapped_column(String(20), unique=True)
+    receipt_path: Mapped[str] = mapped_column(String(255))
+    status: Mapped[PaymentStatus] = mapped_column(
+        _enum(PaymentStatus, "payment_status"), default=PaymentStatus.SUBMITTED
+    )
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reject_reason: Mapped[str | None] = mapped_column(Text)
+
+    order: Mapped[Order] = relationship(back_populates="payments")
+    reviewed_by: Mapped[User | None] = relationship()
+
+
+class DeliveryProof(Base):
+    """The photo a driver takes when handing over the order."""
+
+    __tablename__ = "delivery_proofs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("orders.id", ondelete="CASCADE"), unique=True
+    )
+    photo_path: Mapped[str] = mapped_column(String(255))
+    uploaded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    order: Mapped[Order] = relationship(back_populates="delivery_proof")
+    uploaded_by: Mapped[User] = relationship()
+
+
+class ActivityLog(Base):
+    """One line in the activity log: who did what, when (and to which order)."""
+
+    __tablename__ = "activity_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[LogAction] = mapped_column(_enum(LogAction, "log_action"), index=True)
+    order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("orders.id", ondelete="CASCADE"), index=True
+    )
+    from_status: Mapped[str | None] = mapped_column(String(30))
+    to_status: Mapped[str | None] = mapped_column(String(30))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+
+    actor: Mapped[User | None] = relationship()
+
+
+class DriverShift(Base):
+    """A driver's working period, from "Start shift" to "End shift"."""
+
+    __tablename__ = "driver_shifts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    driver_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    driver: Mapped[User] = relationship()

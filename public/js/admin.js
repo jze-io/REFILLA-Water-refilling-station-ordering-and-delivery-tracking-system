@@ -1,6 +1,10 @@
 /*
  * Admin dashboard: the day's numbers, orders waiting for confirmation (any
  * date), the day's orders, and stock management.
+ *
+ * Customers pay by GCash first. An order can only be confirmed after the
+ * admin checked its payment ("Check payment" -> Verify), so the queue shows
+ * each order's payment state and the next step for it.
  */
 
 const user = requireRole("admin");
@@ -88,9 +92,12 @@ async function confirmOrder(order, button) {
 }
 
 async function cancelOrder(order, button) {
-  const stockNote = order.status === "confirmed"
+  let stockNote = order.status === "confirmed"
     ? `Its ${order.total_quantity} full gallon${order.total_quantity === 1 ? "" : "s"} will go back into stock.`
     : "The customer will see it as cancelled.";
+  if (["submitted", "verified"].includes(order.payment_status)) {
+    stockNote += ` The customer already paid by GCash, so it will be marked "refund needed".`;
+  }
   const ok = await confirmDialog({
     title: `Cancel order #${order.id}?`,
     message: `${order.customer.full_name}: ${gallons(order.total_quantity)} for ${formatDate(order.delivery_date)}, ` +
@@ -104,14 +111,35 @@ async function cancelOrder(order, button) {
   await loadAll();
 }
 
-/** Confirm / Cancel buttons, shown only when that move is allowed for an admin. */
+/**
+ * The next step for an order, shown only when an admin may do it:
+ * Check payment (payment sent) -> Confirm (payment verified) -> ...
+ * Unpaid orders get a note instead, because the customer must pay first.
+ */
 function adminActions(order) {
   const buttons = [];
+  let note = null;
   if (order.status === "placed") {
+    if (order.payment_status === "submitted") {
+      buttons.push(el("button", {
+        type: "button", class: "btn btn-warn btn-sm", "aria-label": `Check the payment for order #${order.id}`,
+        onclick: () => openPaymentReview(order, { onDone: () => loadAll() }),
+      }, icon("wallet"), "Check payment"));
+    } else if (order.payment_status === "verified") {
+      buttons.push(el("button", {
+        type: "button", class: "btn btn-primary btn-sm", "aria-label": `Confirm order #${order.id}`,
+        onclick: (event) => confirmOrder(order, event.currentTarget),
+      }, icon("check"), "Confirm"));
+    } else {
+      note = el("span", { class: "wait-note" }, icon("clock"),
+        order.payment_status === "rejected" ? "Waiting for the customer to pay again" : "Waiting for customer's payment");
+    }
+  }
+  if (order.refund_status === "needed") {
     buttons.push(el("button", {
-      type: "button", class: "btn btn-primary btn-sm", "aria-label": `Confirm order #${order.id}`,
-      onclick: (event) => confirmOrder(order, event.currentTarget),
-    }, icon("check"), "Confirm"));
+      type: "button", class: "btn btn-secondary btn-sm", "aria-label": `Mark order #${order.id} as refunded`,
+      onclick: (event) => markRefunded(order, event.currentTarget, () => loadAll()),
+    }, icon("undo"), "Mark refunded"));
   }
   if (order.status === "placed" || order.status === "confirmed") {
     buttons.push(el("button", {
@@ -119,7 +147,9 @@ function adminActions(order) {
       onclick: (event) => cancelOrder(order, event.currentTarget),
     }, "Cancel"));
   }
-  return el("td", { class: "actions-cell c-actions" }, buttons.length > 0 && el("div", { class: "row-actions" }, buttons));
+  return el("td", { class: "actions-cell c-actions" },
+    note,
+    buttons.length > 0 && el("div", { class: "row-actions" }, buttons));
 }
 
 // ---------- Waiting for confirmation (all dates) ----------
@@ -128,7 +158,8 @@ function pendingRow(order) {
   const today = todayISO();
   const relative = relativeDay(order.delivery_date);
   const isPast = order.delivery_date < today;
-  return el("tr", { class: "is-placed" },
+  const latest = latestPayment(order);
+  return el("tr", { class: `is-placed pay-row-${order.payment_status}` },
     el("td", { class: "id c-id" }, `#${order.id}`),
     el("td", { "data-label": "Delivery", class: "c-when" },
       el("span", { class: "when" },
@@ -144,19 +175,28 @@ function pendingRow(order) {
     ),
     el("td", { class: "num c-qty", "data-label": "Qty" }, order.total_quantity),
     el("td", { class: "num c-total", "data-label": "Total" }, money(order.total_amount)),
+    el("td", { class: "c-pay", "data-label": "Payment" },
+      paymentBadge(order, "admin"),
+      latest && el("span", { class: "sub" }, "Ref ", el("span", { class: "ref-no" }, formatReference(latest.reference_no))),
+    ),
     adminActions(order),
   );
 }
 
+// Queue order: payments to check first, then orders ready to confirm, then
+// orders still waiting for the customer.
+const QUEUE_PRIORITY = { submitted: 0, verified: 1, rejected: 2, unpaid: 3 };
+
 function renderPending(orders) {
-  orders.sort((a, b) => a.delivery_date.localeCompare(b.delivery_date) ||
+  orders.sort((a, b) => (QUEUE_PRIORITY[a.payment_status] - QUEUE_PRIORITY[b.payment_status]) ||
+    a.delivery_date.localeCompare(b.delivery_date) ||
     a.time_slot.start_time.localeCompare(b.time_slot.start_time));
   const count = document.getElementById("pending-count");
   count.textContent = orders.length;
   count.classList.toggle("zero", orders.length === 0);
   pendingBody.replaceChildren(...(orders.length
     ? orders.map(pendingRow)
-    : [emptyRow(6, emptyState("Nothing waiting", "Every order is confirmed. New orders will show up here first."))]));
+    : [emptyRow(7, emptyState("Nothing waiting", "Every order is confirmed. New orders will show up here first."))]));
 }
 
 // ---------- KPI tiles and the stock gauge ----------
@@ -216,9 +256,34 @@ function renderKpis(data) {
   document.getElementById("stat-empty").textContent = data.empty_count;
   document.getElementById("stat-sales").textContent = money(data.sales_total);
   document.getElementById("sales-sub").textContent =
-    `From ${data.delivered_count} order${data.delivered_count === 1 ? "" : "s"} delivered this day`;
+    `Paid by GCash · ${data.delivered_count} order${data.delivered_count === 1 ? "" : "s"} delivered this day`;
+
+  renderAttention(data);
 
   renderStock(data.full_count, data.empty_count);
+}
+
+/** The strip above the tiles: payments to check and refunds to send, linking to Orders. */
+function renderAttention(data) {
+  setNavCount("nav-count-verify", data.payments_to_verify, "payments to check");
+  const box = document.getElementById("attention");
+  const items = [];
+  if (data.payments_to_verify) {
+    items.push(el("a", { class: "attention-item is-pay", href: "/admin-orders.html?payment=submitted" },
+      icon("wallet"),
+      el("span", {}, el("strong", {}, data.payments_to_verify),
+        ` GCash payment${data.payments_to_verify === 1 ? "" : "s"} to check`),
+      icon("arrow-right")));
+  }
+  if (data.refunds_needed) {
+    items.push(el("a", { class: "attention-item is-refund", href: "/admin-orders.html?payment=refund_needed" },
+      icon("undo"),
+      el("span", {}, el("strong", {}, data.refunds_needed),
+        ` refund${data.refunds_needed === 1 ? "" : "s"} to send back`),
+      icon("arrow-right")));
+  }
+  box.hidden = !items.length;
+  box.replaceChildren(...items);
 }
 
 // ---------- The day's orders, with a status filter ----------
@@ -244,27 +309,24 @@ function setFilter(value) {
   renderDayOrders();
 }
 
+/**
+ * One compact row of the day summary: no buttons here. Actions happen in the
+ * queue above or in the order's details (the row's number links there).
+ */
 function dayRow(order) {
-  // Delivered and cancelled orders are "finished": shown more compactly on phones.
+  // Delivered and cancelled orders are "finished": shown more quietly.
   const finished = order.status === "delivered" || order.status === "cancelled";
   return el("tr", { class: finished ? "is-finished" : null },
-    el("td", { class: "id c-id" }, `#${order.id}`),
-    el("td", { "data-label": "Slot", class: "c-slot" }, el("span", { class: "strong" }, slotText(order.time_slot))),
+    el("td", { class: "id c-id" }, el("a", { href: `/admin-orders.html?order=${order.id}`, "aria-label": `Open order #${order.id}` }, `#${order.id}`)),
+    el("td", { "data-label": "Slot", class: "c-slot" }, slotText(order.time_slot)),
     el("td", { "data-label": "Customer", class: "c-customer" },
       el("span", { class: "strong" }, order.customer.full_name),
-      el("span", { class: "sub" }, order.customer.phone),
-    ),
-    el("td", { "data-label": "Address", class: "address c-address" },
-      el("span", {}, order.delivery_address),
-      order.notes && el("span", { class: "sub" }, `Note: ${order.notes}`),
-    ),
-    el("td", { class: "num c-qty", "data-label": "Qty" }, order.total_quantity),
-    el("td", { class: "num c-total", "data-label": "Total" }, money(order.total_amount)),
-    el("td", { "data-label": "Status", class: "c-status" },
-      statusBadge(order.status),
       order.driver && el("span", { class: "sub" }, `Driver: ${order.driver.full_name}`),
     ),
-    adminActions(order),
+    el("td", { class: "num c-qty", "data-label": "Gallons" }, order.total_quantity),
+    el("td", { "data-label": "Status", class: "c-status" },
+      el("div", { class: "chips" }, statusBadge(order.status), paymentBadge(order, "admin")),
+    ),
   );
 }
 
@@ -273,6 +335,7 @@ function renderDayOrders() {
   const day = dayInput.value;
   const all = dashboard.orders;
   document.getElementById("day-heading").textContent = `Orders for ${formatDate(day)}`;
+  document.getElementById("day-all-link").href = `/admin-orders.html?date_from=${day}&date_to=${day}`;
 
   filterChips.all.count.textContent = all.length;
   for (const f of FILTERS.slice(1)) {
@@ -282,14 +345,14 @@ function renderDayOrders() {
   const list = statusFilter === "all" ? all : all.filter((o) => o.status === statusFilter);
   if (!all.length) {
     const isToday = day === todayISO();
-    dayBody.replaceChildren(emptyRow(8, emptyState(
+    dayBody.replaceChildren(emptyRow(5, emptyState(
       "No orders for this day",
       isToday ? "New orders will appear here as customers place them." : "Pick another day, or jump back to today.",
       !isToday && { label: "Go to today", onclick: () => setDay(todayISO()) },
     )));
   } else if (!list.length) {
     const label = FILTERS.find((f) => f.value === statusFilter).label.toLowerCase();
-    dayBody.replaceChildren(emptyRow(8, emptyState(
+    dayBody.replaceChildren(emptyRow(5, emptyState(
       `No “${label}” orders`, "Nothing with this status on this day.",
       { label: "Show all orders", onclick: () => setFilter("all") },
     )));
@@ -326,8 +389,8 @@ async function loadAll({ showSkeleton = false } = {}) {
   const day = dayInput.value;
   renderDayTitle();
   if (showSkeleton) {
-    pendingBody.replaceChildren(...skeletonRows(6, 2));
-    dayBody.replaceChildren(...skeletonRows(8, 4));
+    pendingBody.replaceChildren(...skeletonRows(7, 2));
+    dayBody.replaceChildren(...skeletonRows(5, 4));
   }
 
   // If the admin clicks through days quickly, only the newest answer is used.

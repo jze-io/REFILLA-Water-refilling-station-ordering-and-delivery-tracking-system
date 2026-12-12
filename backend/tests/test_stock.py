@@ -24,7 +24,7 @@ def test_confirming_fails_when_not_enough_stock(client, db, place_order, set_sta
     order = place_order(quantity=11)  # only 10 full in stock
     r = set_status(order["id"], "confirmed", admin)
     assert r.status_code == 409
-    assert "Not enough full containers" in r.json()["detail"]
+    assert "Not enough full gallons" in r.json()["detail"]
     # Nothing changed: stock is intact and the order is still placed.
     assert get_stock(db) == (10, 0)
     assert client.get(f"/api/orders/{order['id']}", headers=auth(admin)).json()["status"] == "placed"

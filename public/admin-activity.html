@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Refilla · Activity log</title>
+  <meta name="theme-color" content="#0b2440">
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<!-- The sidebar menu is added by js/admin-layout.js -->
+<body data-page="activity" data-title="Activity log">
+
+  <main id="main" tabindex="-1" class="page page--admin page--activity">
+    <div class="toolbar">
+      <div>
+        <h1>Activity log</h1>
+        <p class="page-lede">Everything that happened: orders, payments, deliveries, shifts and stock.</p>
+      </div>
+    </div>
+
+    <form class="filters filters--activity" id="activity-filters" role="search" aria-label="Filter the activity log">
+      <div class="filter-field">
+        <label for="a-action">Show</label>
+        <select id="a-action" name="action">
+          <option value="">All activity</option>
+          <optgroup label="Orders">
+            <option value="order_placed">Orders placed</option>
+            <option value="status_changed">Status changes</option>
+            <option value="refund_marked">Refunds sent</option>
+          </optgroup>
+          <optgroup label="GCash payments">
+            <option value="payment_submitted">Payments sent</option>
+            <option value="payment_verified">Payments verified</option>
+            <option value="payment_rejected">Payments rejected</option>
+          </optgroup>
+          <optgroup label="Drivers">
+            <option value="shift_started">Shifts started</option>
+            <option value="shift_ended">Shifts ended</option>
+            <option value="driver_created">Drivers added</option>
+            <option value="driver_deactivated">Drivers deactivated</option>
+            <option value="driver_reactivated">Drivers reactivated</option>
+          </optgroup>
+          <optgroup label="Stock">
+            <option value="stock_restocked">Refills recorded</option>
+            <option value="stock_corrected">Stock corrections</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="a-order">Order #</label>
+        <input id="a-order" name="order_id" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" autocomplete="off" placeholder="e.g. 12">
+      </div>
+      <div class="filter-buttons">
+        <button type="submit" class="btn btn-primary btn-sm"><span data-icon="search"></span>Show</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="clear-activity">Clear</button>
+      </div>
+    </form>
+
+    <div id="message" class="message"></div>
+
+    <section class="panel activity-panel" aria-labelledby="activity-title">
+      <div class="panel-head">
+        <h2 id="activity-title">Latest first</h2>
+        <span class="panel-sub" id="activity-count" aria-live="polite"></span>
+      </div>
+      <ol class="activity-list" id="activity" aria-busy="true"></ol>
+      <div class="load-more">
+        <button type="button" class="btn btn-secondary" id="load-more" hidden>Load more</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/admin-layout.js"></script>
+  <script src="/js/admin-shared.js"></script>
+  <script src="/js/admin-activity.js"></script>
+</body>
+
+</html>

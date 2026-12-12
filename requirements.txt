@@ -1,0 +1,3 @@
+# Vercel installs the Python packages listed here (the real list lives in
+# backend/requirements.txt so Docker and local development use the same one).
+-r backend/requirements.txt
