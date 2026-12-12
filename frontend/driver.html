@@ -1,29 +1,71 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Water Station · Deliveries</title>
+  <meta name="theme-color" content="#0b2440">
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
 </head>
+
 <body>
-  <header class="topbar">
-    <h1>💧 Deliveries</h1>
-    <div><span id="who" class="who"></span><button id="logout" class="secondary small">Log out</button></div>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="app-header">
+    <a class="brand" href="/driver.html">
+      <svg class="brand-mark" viewBox="-4 -2 108 154" aria-hidden="true">
+        <!-- Round 5-gallon bottle: blue cap, narrow neck, domed shoulders, ribbed body -->
+        <path class="glass" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+        <path class="water" d="M8 92c14-6 28-6 42 0s28 6 42 0v46a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10z" />
+        <path class="rib" d="M8 54h84M8 80h84M8 126h84" />
+        <path class="jug" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+        <rect class="cap" x="38" y="0" width="24" height="15" rx="4" />
+      </svg>
+      <span class="brand-name">Water Station</span>
+    </a>
+    <span class="app-title">Deliveries</span>
+    <span class="header-spacer"></span>
+    <!-- Shown only to admins (they may open this page too) -->
+    <a href="/admin.html" class="header-link" id="admin-link" aria-label="Dashboard" hidden><span data-icon="list"></span><span class="label">Dashboard</span></a>
+    <div class="user-chip">
+      <span class="avatar" id="avatar" aria-hidden="true"></span>
+      <span class="who-text"><span id="who"></span><span class="role-pill" id="who-role"></span></span>
+    </div>
+    <button type="button" id="logout" class="btn-header" aria-label="Log out"><span data-icon="logout"></span><span class="label">Log out</span></button>
   </header>
 
-  <main>
-    <div class="row">
-      <h2 id="heading">Today's deliveries</h2>
-      <span class="spacer"></span>
-      <button id="refresh" class="secondary small">Refresh</button>
+  <main id="main" tabindex="-1" class="page page--driver">
+    <!-- Today's run: done / total with a water-level progress tube -->
+    <section class="run-card" aria-labelledby="heading">
+      <div class="run-top">
+        <div>
+          <p class="eyebrow" id="run-date"></p>
+          <h1 id="heading">Today's deliveries</h1>
+        </div>
+        <button type="button" id="refresh" class="btn-header" aria-label="Refresh the list"><span data-icon="refresh"></span></button>
+      </div>
+      <p class="run-count"><span class="big" id="done-count">–</span> <span>of <span id="total-count">–</span> delivered</span></p>
+      <div class="tube" id="run-tube" role="progressbar" aria-label="Deliveries done" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+        <div class="tube-water" id="run-water"></div>
+      </div>
+      <p class="run-sub" id="summary">Loading today's list…</p>
+    </section>
+
+    <div class="filter" role="group" aria-label="Show deliveries">
+      <button type="button" class="chip" data-filter="todo" aria-pressed="true">To do <span class="chip-count" id="count-todo">0</span></button>
+      <button type="button" class="chip" data-filter="done" aria-pressed="false">Done <span class="chip-count" id="count-done">0</span></button>
+      <button type="button" class="chip" data-filter="all" aria-pressed="false">All <span class="chip-count" id="count-all">0</span></button>
     </div>
-    <p id="summary" class="muted"></p>
+
     <div id="message" class="message"></div>
-    <div id="deliveries"></div>
+    <div id="deliveries" aria-busy="true"></div>
   </main>
 
   <script src="/js/api.js"></script>
   <script src="/js/driver.js"></script>
 </body>
+
 </html>

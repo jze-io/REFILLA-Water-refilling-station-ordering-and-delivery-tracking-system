@@ -1,70 +1,200 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Water Station · Admin</title>
+  <meta name="theme-color" content="#0b2440">
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
 </head>
+
 <body>
-  <header class="topbar">
-    <h1>💧 Station dashboard</h1>
-    <div>
-      <a href="/driver.html" style="color:#fff">Driver view</a>
-      <span id="who" class="who"></span><button id="logout" class="secondary small">Log out</button>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="app-header">
+    <a class="brand" href="/admin.html">
+      <svg class="brand-mark" viewBox="-4 -2 108 154" aria-hidden="true">
+        <!-- Round 5-gallon bottle: blue cap, narrow neck, domed shoulders, ribbed body -->
+        <path class="glass" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+        <path class="water" d="M8 92c14-6 28-6 42 0s28 6 42 0v46a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10z" />
+        <path class="rib" d="M8 54h84M8 80h84M8 126h84" />
+        <path class="jug" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+        <rect class="cap" x="38" y="0" width="24" height="15" rx="4" />
+      </svg>
+      <span class="brand-name">Water Station</span>
+    </a>
+    <span class="app-title">Station dashboard</span>
+    <span class="header-spacer"></span>
+    <a href="/driver.html" class="header-link" aria-label="Driver view"><span data-icon="truck"></span><span class="label">Driver view</span></a>
+    <div class="user-chip">
+      <span class="avatar" id="avatar" aria-hidden="true"></span>
+      <span class="who-text"><span id="who"></span><span class="role-pill" id="who-role"></span></span>
     </div>
+    <button type="button" id="logout" class="btn-header" aria-label="Log out"><span data-icon="logout"></span><span class="label">Log out</span></button>
   </header>
 
-  <main>
-    <div class="row">
-      <label for="day" style="margin:0">Day</label>
-      <input id="day" type="date" style="width:auto">
+  <main id="main" tabindex="-1" class="page page--admin">
+    <!-- Day picker -->
+    <div class="toolbar">
+      <h1 id="day-title">Today</h1>
+      <div class="date-nav" role="group" aria-label="Choose a day">
+        <button type="button" class="btn btn-ghost btn-icon" id="prev-day" aria-label="Previous day"><span data-icon="chevron-left"></span></button>
+        <label for="day" class="visually-hidden">Day</label>
+        <input id="day" type="date">
+        <button type="button" class="btn btn-ghost btn-icon" id="next-day" aria-label="Next day"><span data-icon="chevron-right"></span></button>
+        <button type="button" class="btn btn-secondary btn-sm" id="today">Today</button>
+      </div>
       <span class="spacer"></span>
-      <button id="refresh" class="secondary small">Refresh</button>
+      <span class="updated" id="updated" aria-live="polite"></span>
+      <button type="button" id="refresh" class="btn btn-secondary btn-sm"><span data-icon="refresh"></span>Refresh</button>
     </div>
     <div id="message" class="message"></div>
 
-    <div class="stats" style="margin-top:1rem">
-      <div class="stat"><div class="label">Orders for the day</div><div class="value" id="stat-orders">–</div></div>
-      <div class="stat"><div class="label">Full containers</div><div class="value" id="stat-full">–</div></div>
-      <div class="stat"><div class="label">Empty containers</div><div class="value" id="stat-empty">–</div></div>
-      <div class="stat"><div class="label">Sales (delivered)</div><div class="value" id="stat-sales">–</div></div>
-    </div>
-
-    <h2>Waiting for confirmation <span class="muted" id="pending-count"></span></h2>
-    <div class="table-wrap"><table>
-      <thead><tr><th>#</th><th>Delivery</th><th>Customer</th><th class="num">Qty</th><th class="num">Total</th><th></th></tr></thead>
-      <tbody id="pending"></tbody>
-    </table></div>
-
-    <h2 id="day-heading">Orders for the day</h2>
-    <div class="table-wrap"><table>
-      <thead><tr><th>#</th><th>Slot</th><th>Customer</th><th>Address</th><th class="num">Qty</th><th class="num">Total</th><th>Status</th><th></th></tr></thead>
-      <tbody id="day-orders"></tbody>
-    </table></div>
-
-    <h2>Stock</h2>
-    <div class="form-grid">
-      <form id="restock-form" class="card">
-        <strong>Refill empties</strong>
-        <p class="muted" style="margin:0.3rem 0 0">Moves containers from empty to full after refilling them.</p>
-        <label for="restock-qty">Containers refilled</label>
-        <input id="restock-qty" type="number" min="1" required>
-        <div class="actions"><button type="submit">Record refill</button></div>
-      </form>
-      <form id="count-form" class="card">
-        <strong>Correct the counts</strong>
-        <p class="muted" style="margin:0.3rem 0 0">Use after a physical stock count.</p>
-        <div class="row" style="flex-wrap:nowrap">
-          <div style="flex:1"><label for="set-full">Full</label><input id="set-full" type="number" min="0" required></div>
-          <div style="flex:1"><label for="set-empty">Empty</label><input id="set-empty" type="number" min="0" required></div>
+    <!-- The day at a glance -->
+    <section class="kpis" aria-label="The day at a glance">
+      <article class="kpi kpi--stock" id="stock-tile">
+        <svg class="gauge" viewBox="-4 -2 108 154" aria-hidden="true">
+          <defs>
+            <clipPath id="gauge-clip">
+              <path d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+            </clipPath>
+          </defs>
+          <path class="jug-glass" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+          <g clip-path="url(#gauge-clip)">
+            <!-- Moved up and down by admin.js to show the level -->
+            <g class="liquid" id="gauge-liquid" style="transform: translateY(150px)">
+              <path class="wave-back" d="M-60 2q15-7 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0V220H-60z" />
+              <path class="wave" d="M-60 7q15-7 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0V220H-60z" />
+            </g>
+            <rect class="shine" x="19" y="30" width="7" height="110" rx="3.5" />
+          </g>
+          <path class="jug-outline" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+          <!-- The three ribs around the bottle -->
+          <rect class="jug-band" x="6" y="47" width="88" height="9" rx="3" />
+          <rect class="jug-band" x="6" y="75" width="88" height="9" rx="3" />
+          <rect class="jug-band" x="6" y="125" width="88" height="11" rx="3" />
+          <rect class="jug-collar" x="40" y="13" width="20" height="4" rx="1.5" />
+          <rect class="jug-cap" x="38" y="0" width="24" height="15" rx="4" />
+        </svg>
+        <div class="kpi-text">
+          <p class="kpi-label">Full gallons in stock</p>
+          <p class="kpi-value" id="stat-full">–</p>
+          <p class="kpi-sub" id="stock-sub">&nbsp;</p>
+          <p class="stock-warning" id="stock-warning" hidden><span data-icon="alert"></span><span id="stock-warning-text">Low stock</span></p>
         </div>
-        <div class="actions"><button type="submit" class="secondary">Save counts</button></div>
-      </form>
+      </article>
+
+      <article class="kpi">
+        <p class="kpi-label"><span data-icon="list"></span>Orders for the day</p>
+        <p class="kpi-value" id="stat-orders">–</p>
+        <p class="kpi-sub" id="orders-sub">&nbsp;</p>
+        <div class="status-bar" id="status-bar" aria-hidden="true"></div>
+      </article>
+
+      <article class="kpi">
+        <p class="kpi-label"><span data-icon="box"></span>Empty gallons</p>
+        <p class="kpi-value" id="stat-empty">–</p>
+        <p class="kpi-sub">At the station, ready to refill</p>
+      </article>
+
+      <article class="kpi kpi--sales">
+        <p class="kpi-label"><span data-icon="cash"></span>Sales (delivered)</p>
+        <p class="kpi-value" id="stat-sales">–</p>
+        <p class="kpi-sub" id="sales-sub">&nbsp;</p>
+      </article>
+    </section>
+
+    <div class="admin-grid">
+      <div class="admin-main">
+        <!-- Orders waiting for confirmation (all dates) -->
+        <section class="panel queue" aria-labelledby="queue-title">
+          <div class="panel-head">
+            <h2 id="queue-title">Waiting for confirmation <span class="count-pill" id="pending-count">–</span></h2>
+            <span class="panel-sub">All dates · soonest delivery first</span>
+          </div>
+          <div class="table-scroll">
+          <table class="rtable rtable--queue">
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Delivery</th>
+                <th scope="col">Customer</th>
+                <th scope="col" class="num">Qty</th>
+                <th scope="col" class="num">Total</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="pending"></tbody>
+          </table>
+          </div>
+        </section>
+
+        <!-- The chosen day's orders -->
+        <section class="panel day-panel" aria-labelledby="day-heading">
+          <div class="panel-head">
+            <h2 id="day-heading">Orders for the day</h2>
+            <span class="spacer"></span>
+            <div class="filter-chips" id="status-filter" role="group" aria-label="Filter by status"></div>
+          </div>
+          <div class="table-scroll">
+          <table class="rtable rtable--day">
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Slot</th>
+                <th scope="col">Customer</th>
+                <th scope="col">Address</th>
+                <th scope="col" class="num">Qty</th>
+                <th scope="col" class="num">Total</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="actions-col"><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="day-orders"></tbody>
+          </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Stock tools -->
+      <aside class="panel stock-panel" aria-labelledby="stock-title">
+        <div class="panel-head">
+          <h2 id="stock-title"><span data-icon="drop"></span>Stock</h2>
+        </div>
+        <dl class="stock-now">
+          <div><dt>Full</dt><dd id="now-full">–</dd></div>
+          <div><dt>Empty</dt><dd id="now-empty">–</dd></div>
+        </dl>
+        <div class="stock-forms">
+          <form id="restock-form" class="stock-form">
+            <h3>Record a refill</h3>
+            <p>Moves gallons from empty to full after refilling them.</p>
+            <label for="restock-qty">Gallons refilled</label>
+            <input id="restock-qty" type="number" inputmode="numeric" min="1" required aria-describedby="restock-hint">
+            <p class="hint" id="restock-hint">&nbsp;</p>
+            <div id="restock-message" class="message" role="alert"></div>
+            <button type="submit" class="btn btn-primary">Record refill</button>
+          </form>
+          <form id="count-form" class="stock-form">
+            <h3>Correct the counts</h3>
+            <p>Use after a physical stock count.</p>
+            <div class="pair">
+              <div><label for="set-full">Full</label><input id="set-full" type="number" inputmode="numeric" min="0" required></div>
+              <div><label for="set-empty">Empty</label><input id="set-empty" type="number" inputmode="numeric" min="0" required></div>
+            </div>
+            <div id="count-message" class="message" role="alert"></div>
+            <button type="submit" class="btn btn-secondary">Save counts</button>
+          </form>
+        </div>
+      </aside>
     </div>
   </main>
 
   <script src="/js/api.js"></script>
   <script src="/js/admin.js"></script>
 </body>
+
 </html>

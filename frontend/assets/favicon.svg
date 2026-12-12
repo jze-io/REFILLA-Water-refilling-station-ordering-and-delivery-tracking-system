@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-25 -4 150 158">
+  <!-- Round 5-gallon bottle on a transparent background.
+       Light glass + mid-blue water + navy outline reads on light tab strips;
+       on dark tab strips the outline turns light (prefers-color-scheme). -->
+  <style>
+    .outline { stroke: #0b2440; }
+    .glass { fill: #e3f5fb; }
+    .water { fill: #1597d1; }
+    .rib { stroke: #0b2440; stroke-opacity: 0.45; }
+    .cap { fill: #2f86e8; stroke: #0b2440; }
+    @media (prefers-color-scheme: dark) {
+      .outline { stroke: #d8eef7; }
+      .glass { fill: #17405f; }
+      .water { fill: #2bb6e8; }
+      .rib { stroke: #d8eef7; stroke-opacity: 0.5; }
+      .cap { fill: #4aa3ff; stroke: #d8eef7; }
+    }
+  </style>
+  <path class="glass" d="M41 16h18v10c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H16a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z"/>
+  <path class="water" d="M6 84c15-7 29-7 44 0s29 7 44 0v54a10 10 0 0 1-10 10H16a10 10 0 0 1-10-10z"/>
+  <path class="rib" d="M6 60h88M6 116h88" fill="none" stroke-width="6"/>
+  <path class="outline" d="M41 16h18v10c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H16a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" fill="none" stroke-width="10" stroke-linejoin="round"/>
+  <rect class="cap" x="35" y="1" width="30" height="17" rx="5" stroke-width="6"/>
+</svg>

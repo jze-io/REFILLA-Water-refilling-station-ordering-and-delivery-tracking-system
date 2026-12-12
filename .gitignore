@@ -13,3 +13,6 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local SQLite databases (quick try-out mode)
+*.db

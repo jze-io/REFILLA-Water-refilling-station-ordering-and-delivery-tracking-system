@@ -1,47 +1,256 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Water Station · Log in</title>
+  <meta name="theme-color" content="#0b2440">
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
 </head>
-<body>
-  <header class="topbar"><h1>💧 Water Refilling Station</h1></header>
 
-  <main class="narrow">
-    <div class="card">
-      <div class="tabs" role="tablist">
-        <button id="tab-login" role="tab" aria-selected="true">Log in</button>
-        <button id="tab-register" role="tab" aria-selected="false">Create account</button>
+<body>
+  <main class="auth">
+    <!-- Left (top on phones): what the service is -->
+    <section class="auth-hero" aria-labelledby="hero-title">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="-4 -2 108 154" aria-hidden="true">
+          <!-- Round 5-gallon bottle: blue cap, narrow neck, domed shoulders, ribbed body -->
+          <path class="glass" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+          <path class="water" d="M8 92c14-6 28-6 42 0s28 6 42 0v46a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10z" />
+          <path class="rib" d="M8 54h84M8 80h84M8 126h84" />
+          <path class="jug" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+          <rect class="cap" x="38" y="0" width="24" height="15" rx="4" />
+        </svg>
+        <span class="brand-name">Water Refilling Station<small>Ordering &amp; delivery</small></span>
       </div>
 
-      <div id="message" class="message"></div>
+      <h1 id="hero-title">Clean water by the gallon, <em>delivered to your door.</em></h1>
+      <p class="auth-lede">Refill your round 5-gallon jugs from your phone. We bring the water, you pay the driver.</p>
 
-      <form id="login-form">
-        <label for="login-email">Email</label>
-        <input id="login-email" type="email" autocomplete="username" required>
-        <label for="login-password">Password</label>
-        <input id="login-password" type="password" autocomplete="current-password" required>
-        <p><button type="submit">Log in</button></p>
-      </form>
+      <ul class="auth-points">
+        <li>
+          <span class="point-icon"><span data-icon="drop"></span></span>
+          <p><strong>Order in seconds</strong><span>Choose how many gallons, the day and a time slot.</span></p>
+        </li>
+        <li>
+          <span class="point-icon"><span data-icon="cash"></span></span>
+          <p><strong>Pay on delivery</strong><span>Cash to the driver. No online payment needed.</span></p>
+        </li>
+        <li>
+          <span class="point-icon"><span data-icon="truck"></span></span>
+          <p><strong>Track your delivery</strong><span>See when your order is confirmed and on the way.</span></p>
+        </li>
+      </ul>
 
-      <form id="register-form" hidden>
-        <label for="reg-name">Full name</label>
-        <input id="reg-name" autocomplete="name" required>
-        <label for="reg-phone">Mobile number</label>
-        <input id="reg-phone" type="tel" autocomplete="tel" placeholder="09171234567" required minlength="7">
-        <label for="reg-email">Email</label>
-        <input id="reg-email" type="email" autocomplete="email" required>
-        <label for="reg-password">Password (at least 8 characters)</label>
-        <input id="reg-password" type="password" autocomplete="new-password" required minlength="8">
-        <p><button type="submit">Create account</button></p>
-      </form>
-    </div>
-    <p class="muted">Drivers and staff: use the account given to you by the station admin.</p>
+      <!-- Filled in from /api/pricing; stays hidden if the price can't be loaded -->
+      <p class="price-tag" id="price-tag" hidden><b id="price-value"></b> <span>per gallon</span></p>
+
+      <!-- Decorative water level with jugs (pure drawing, hidden from screen readers) -->
+      <div class="auth-water" aria-hidden="true">
+        <span class="jugs-glow"></span>
+        <svg class="wave wave-back" viewBox="0 0 1440 200" preserveAspectRatio="none">
+          <path d="M0 80c120 0 240-40 360-40s240 40 360 40 240-40 360-40 240 40 360 40V200H0z" />
+        </svg>
+        <svg class="jugs" viewBox="0 0 290 154">
+          <defs>
+            <clipPath id="hero-jug-clip">
+              <path d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+            </clipPath>
+          </defs>
+          <g transform="translate(6 36) scale(0.78)">
+            <path class="glass" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+            <g clip-path="url(#hero-jug-clip)">
+              <path class="water" d="M0 70q12.5-6 25 0t25 0 25 0 25 0V150H0z" />
+              <rect class="shine" x="19" y="30" width="7" height="110" rx="3.5" />
+            </g>
+            <path class="jug" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+            <rect class="band" x="6" y="47" width="88" height="9" rx="3" />
+            <rect class="band" x="6" y="75" width="88" height="9" rx="3" />
+            <rect class="band" x="6" y="125" width="88" height="11" rx="3" />
+            <rect class="collar" x="40" y="13" width="20" height="4" rx="1.5" />
+            <rect class="cap" x="38" y="0" width="24" height="15" rx="4" />
+          </g>
+          <g transform="translate(100 18) scale(0.9)">
+            <path class="glass" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+            <g clip-path="url(#hero-jug-clip)">
+              <path class="water" d="M0 40q12.5-6 25 0t25 0 25 0 25 0V150H0z" />
+              <rect class="shine" x="19" y="30" width="7" height="110" rx="3.5" />
+              <circle class="bubble b1" cx="34" cy="138" r="3" />
+              <circle class="bubble b2" cx="58" cy="142" r="2.2" />
+              <circle class="bubble b3" cx="72" cy="136" r="2.6" />
+              <circle class="bubble b4" cx="46" cy="144" r="1.8" />
+            </g>
+            <path class="jug" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+            <rect class="band" x="6" y="47" width="88" height="9" rx="3" />
+            <rect class="band" x="6" y="75" width="88" height="9" rx="3" />
+            <rect class="band" x="6" y="125" width="88" height="11" rx="3" />
+            <rect class="collar" x="40" y="13" width="20" height="4" rx="1.5" />
+            <rect class="cap" x="38" y="0" width="24" height="15" rx="4" />
+          </g>
+          <g transform="translate(206 36) scale(0.78)">
+            <path class="glass" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+            <g clip-path="url(#hero-jug-clip)">
+              <path class="water" d="M0 104q12.5-6 25 0t25 0 25 0 25 0V150H0z" />
+              <rect class="shine" x="19" y="30" width="7" height="110" rx="3.5" />
+            </g>
+            <path class="jug" d="M43 15h14v11c0 3 9 4 20 7c10 3 15 7 15 14v91a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10V47c0-7 5-11 15-14c11-3 20-4 20-7z" />
+            <rect class="band" x="6" y="47" width="88" height="9" rx="3" />
+            <rect class="band" x="6" y="75" width="88" height="9" rx="3" />
+            <rect class="band" x="6" y="125" width="88" height="11" rx="3" />
+            <rect class="collar" x="40" y="13" width="20" height="4" rx="1.5" />
+            <rect class="cap" x="38" y="0" width="24" height="15" rx="4" />
+          </g>
+        </svg>
+        <svg class="wave wave-front" viewBox="0 0 1440 200" preserveAspectRatio="none">
+          <path d="M0 120c120 0 240-30 360-30s240 30 360 30 240-30 360-30 240 30 360 30V200H0z" />
+        </svg>
+      </div>
+    </section>
+
+    <!-- Right (bottom on phones): log in / create account -->
+    <section class="auth-panel" aria-labelledby="auth-title">
+      <div class="auth-card">
+        <div class="auth-card-head">
+          <p class="eyebrow" id="auth-eyebrow">Water Station</p>
+          <h2 id="auth-title">Welcome back</h2>
+          <p class="subtitle" id="auth-subtitle">Log in to order water and follow your delivery.</p>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Log in or create an account">
+          <button type="button" id="tab-login" role="tab" aria-selected="true" aria-controls="login-form" tabindex="0">Log in</button>
+          <button type="button" id="tab-register" role="tab" aria-selected="false" aria-controls="register-form" tabindex="-1">Create account</button>
+        </div>
+
+        <!-- ===== Log in ===== -->
+        <form id="login-form" class="auth-form" role="tabpanel" aria-labelledby="tab-login" novalidate>
+          <div class="field">
+            <label for="login-email">Email</label>
+            <div class="input-wrap">
+              <span data-icon="mail" class="lead"></span>
+              <input id="login-email" name="email" type="email" inputmode="email" autocomplete="username"
+                autocapitalize="off" spellcheck="false" enterkeyhint="next" required aria-describedby="login-email-error">
+              <span data-icon="check" class="valid-mark"></span>
+            </div>
+            <p class="field-error" id="login-email-error" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="login-password">Password</label>
+            <div class="input-wrap has-toggle">
+              <span data-icon="lock" class="lead"></span>
+              <input id="login-password" name="password" type="password" autocomplete="current-password"
+                enterkeyhint="go" required aria-describedby="login-password-error login-password-caps">
+              <button type="button" class="password-toggle" aria-controls="login-password" aria-pressed="false" aria-label="Show password"><span data-icon="eye"></span></button>
+            </div>
+            <p class="caps-hint" id="login-password-caps" hidden></p>
+            <p class="field-error" id="login-password-error" hidden></p>
+          </div>
+
+          <p class="forgot-note"><span data-icon="info"></span><span>Forgot your password? Ask the station admin to reset it.</span></p>
+
+          <div class="form-alert" id="login-alert" role="alert"></div>
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="login-submit">Log in</button>
+        </form>
+
+        <!-- ===== Create account (two short steps) ===== -->
+        <form id="register-form" class="auth-form" role="tabpanel" aria-labelledby="tab-register" novalidate hidden>
+          <div class="step-progress">
+            <p class="step-count" id="step-count" aria-live="polite">Step 1 of 2</p>
+            <div class="step-bar" aria-hidden="true"><span class="is-on"></span><span id="step-bar-2"></span></div>
+          </div>
+
+          <fieldset class="step" id="step-1">
+            <legend>About you</legend>
+            <div class="field">
+              <label for="reg-name">Full name</label>
+              <div class="input-wrap">
+                <span data-icon="user" class="lead"></span>
+                <input id="reg-name" name="name" autocomplete="name" autocapitalize="words" enterkeyhint="next"
+                  maxlength="120" required aria-describedby="reg-name-error">
+                <span data-icon="check" class="valid-mark"></span>
+              </div>
+              <p class="field-error" id="reg-name-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="reg-phone">Mobile number</label>
+              <div class="input-wrap">
+                <span data-icon="phone" class="lead"></span>
+                <input id="reg-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next"
+                  placeholder="09XX XXX XXXX" maxlength="20" required aria-describedby="reg-phone-hint reg-phone-error">
+                <span data-icon="check" class="valid-mark"></span>
+              </div>
+              <p class="hint" id="reg-phone-hint">The driver calls this number when they arrive. 09XX XXX XXXX or +63 9XX XXX XXXX.</p>
+              <p class="field-error" id="reg-phone-error" hidden></p>
+            </div>
+          </fieldset>
+
+          <fieldset class="step" id="step-2" hidden>
+            <legend>Your account</legend>
+            <div class="field">
+              <label for="reg-email">Email</label>
+              <div class="input-wrap">
+                <span data-icon="mail" class="lead"></span>
+                <input id="reg-email" name="email" type="email" inputmode="email" autocomplete="email"
+                  autocapitalize="off" spellcheck="false" enterkeyhint="next" required aria-describedby="reg-email-hint reg-email-error">
+                <span data-icon="check" class="valid-mark"></span>
+              </div>
+              <p class="hint" id="reg-email-hint">You'll log in with this email.</p>
+              <p class="field-error" id="reg-email-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="reg-password">Password</label>
+              <div class="input-wrap has-toggle">
+                <span data-icon="lock" class="lead"></span>
+                <input id="reg-password" name="new-password" type="password" autocomplete="new-password" enterkeyhint="next"
+                  maxlength="128" required aria-describedby="reg-password-error reg-password-caps password-strength-text">
+                <button type="button" class="password-toggle" aria-controls="reg-password" aria-pressed="false" aria-label="Show password"><span data-icon="eye"></span></button>
+              </div>
+              <p class="caps-hint" id="reg-password-caps" hidden></p>
+              <p class="field-error" id="reg-password-error" hidden></p>
+
+              <!-- Strength meter: shown as bars AND as a word, so it never relies on colour alone -->
+              <div class="strength" id="password-strength" data-level="0">
+                <div class="strength-bars" aria-hidden="true"><span></span><span></span><span></span></div>
+                <p class="strength-text" id="password-strength-text" aria-live="polite">Strength: —</p>
+              </div>
+              <ul class="checklist" aria-label="Password requirements">
+                <li data-rule="length"><span class="check-icon"></span><span>At least 8 characters <span class="req">(required)</span></span><span class="visually-hidden rule-state">not yet</span></li>
+                <li data-rule="number"><span class="check-icon"></span><span>A number</span><span class="visually-hidden rule-state">not yet</span></li>
+                <li data-rule="letter"><span class="check-icon"></span><span>A letter</span><span class="visually-hidden rule-state">not yet</span></li>
+                <li data-rule="extra"><span class="check-icon"></span><span>A symbol, or 12+ characters</span><span class="visually-hidden rule-state">not yet</span></li>
+              </ul>
+              <p class="hint checklist-note">Only the first one is required. The others make your password harder to guess.</p>
+            </div>
+            <div class="field">
+              <label for="reg-confirm">Confirm password</label>
+              <div class="input-wrap has-toggle">
+                <span data-icon="lock" class="lead"></span>
+                <input id="reg-confirm" name="confirm-password" type="password" autocomplete="new-password" enterkeyhint="done"
+                  maxlength="128" required aria-describedby="reg-confirm-error reg-confirm-caps">
+                <button type="button" class="password-toggle" aria-controls="reg-confirm" aria-pressed="false" aria-label="Show password"><span data-icon="eye"></span></button>
+                <span data-icon="check" class="valid-mark"></span>
+              </div>
+              <p class="caps-hint" id="reg-confirm-caps" hidden></p>
+              <p class="field-error" id="reg-confirm-error" hidden></p>
+            </div>
+          </fieldset>
+
+          <div class="form-alert" id="register-alert" role="alert"></div>
+          <div class="step-actions">
+            <button type="button" class="btn btn-secondary btn-lg" id="step-back" hidden><span data-icon="chevron-left"></span>Back</button>
+            <button type="submit" class="btn btn-primary btn-lg" id="register-submit">Next<span data-icon="chevron-right"></span></button>
+          </div>
+        </form>
+      </div>
+      <p class="auth-foot"><span data-icon="truck"></span><span>Drivers and staff: use the account given to you by the station admin.</span></p>
+    </section>
   </main>
 
   <script src="/js/api.js"></script>
   <script src="/js/login.js"></script>
 </body>
+
 </html>
